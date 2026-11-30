@@ -502,7 +502,7 @@ applying `minDiscount`. Both depend on the reviewed exit-value oracle above.
 
 `AaveV3Liquidity`, `AaveV4Liquidity` and `MorphoLiquidity` provide stateless source
 capacity queries. Deploy only the ones a strategy uses; each covers one protocol and
-exposes `liquidity`, with `liquidityWithBorrow` added on Aave V3. Recipes
+exposes `liquidity`. The Aave queries assume the source account has no debt. Recipes
 read those capacities, obtain funds through approved account leaves and verify
 actual balance deltas. See [liquidity sources](LIQUIDITY-SOURCES.md)
 and the [native RWA integration matrix](RECIPE-REDEMPTIONS.md).

@@ -103,7 +103,10 @@ library WithdrawalsRecipe {
         for (uint256 i; i < sourcesLength; ++i) {
             Source memory source = config.sources[i];
             if (source.leaves.length != 1 || source.capacity.target == address(0)) revert InvalidConfiguration();
-            uint256 available = builder.read(source.capacity);
+            uint256 offset = ExecutingRecipe.liquidityShortfallOffset(source.capacity);
+            uint256 available = offset == 0
+                ? builder.read(source.capacity)
+                : builder.readCappedLiquidity(source.capacity, offset, builder.binary(OP_SATURATING_SUB, need, cash));
             if (source.debt.target != address(0)) {
                 available = builder.mulDiv(
                     available,
@@ -111,7 +114,9 @@ library WithdrawalsRecipe {
                     builder.literal(1)
                 );
             }
-            uint256 amount = builder.binary(OP_MIN, builder.binary(OP_SATURATING_SUB, need, cash), available);
+            uint256 amount = offset == 0
+                ? builder.binary(OP_MIN, builder.binary(OP_SATURATING_SUB, need, cash), available)
+                : available;
             layout.sourceCalls[i] =
                 builder.manage(amount, source.leaves, ExecutingRecipe.amountBindings(source.amountOffsets, amount));
             cash = builder.binary(OP_ADD, cash, amount);

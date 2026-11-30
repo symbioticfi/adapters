@@ -1,6 +1,5 @@
 {
-  "liquidity": "4560",
-  "liquidityWithBorrow": "16640",
-  "liquidityWithBorrow_insolvent": "9902",
-  "liquidityWithBorrow_nonCollateral": "10952"
+  "liquidity": "4283",
+  "liquidity_needed": "4357",
+  "liquidity_zeroNeed": "437"
 }

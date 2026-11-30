@@ -1,3 +1,7 @@
 {
-  "liquidity": "18512"
+  "blue_needed": "9495",
+  "blue_zeroNeed": "449",
+  "liquidity": "18561",
+  "liquidity_needed": "18604",
+  "liquidity_zeroNeed": "353"
 }
