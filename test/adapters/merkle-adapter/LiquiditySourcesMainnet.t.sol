@@ -13,7 +13,7 @@ import {IImmutableFactory} from "src/interfaces/common/IImmutableFactory.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC4626} from "@openzeppelin/contracts/interfaces/IERC4626.sol";
 
-import {RecipeMainnetTest, IRecipeCapabilityAavePool} from "test/adapters/merkle-adapter/RecipeMainnet.t.sol";
+import {RecipeMainnetTest} from "test/adapters/merkle-adapter/RecipeMainnet.t.sol";
 
 interface ILensAaveWithdraw {
     function withdraw(address asset, uint256 amount, address to) external returns (uint256);
@@ -54,48 +54,6 @@ contract LiquiditySourcesMainnetTest is RecipeMainnetTest {
         _manage(POOL, abi.encodeCall(ILensAaveWithdraw.withdraw, (WETH, amount, account)));
         assertEq(IERC20(WETH).balanceOf(account), amount);
         assertEq(aaveV3.liquidity(POOL, WETH, account), 0);
-    }
-
-    function test_MainnetAaveV3WithdrawalProtectsRemainingCollateral() public {
-        AaveV3Liquidity aaveV3 = _aaveV3();
-        _manage(
-            account,
-            _checkedCallData(
-                POOL,
-                health.target,
-                abi.encodeCall(IRecipeCapabilityAavePool.borrow, (USDC, BORROW_AMOUNT, 2, 0, account)),
-                health.data
-            )
-        );
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, WETH, account);
-        assertGt(amount, 0);
-        assertLt(amount, 10e18);
-        assertGt(aaveV3.liquidity(POOL, WETH, account), amount);
-        _manage(POOL, abi.encodeCall(ILensAaveWithdraw.withdraw, (WETH, amount, account)));
-        assertEq(IERC20(WETH).balanceOf(account), amount);
-        assertGe(_healthValue(health.target, health.data), 1e18);
-    }
-
-    function test_MainnetAaveV3MixedCollateralWithdrawalPreservesSolvency() public {
-        AaveV3Liquidity aaveV3 = _aaveV3();
-        deal(USDC, account, 10_000e6);
-        _manage(USDC, abi.encodeCall(IERC20.approve, (POOL, 10_000e6)));
-        _manage(POOL, abi.encodeCall(IRecipeCapabilityAavePool.supply, (USDC, 10_000e6, account, 0)));
-        _manage(
-            account,
-            _checkedCallData(
-                POOL,
-                health.target,
-                abi.encodeCall(IRecipeCapabilityAavePool.borrow, (USDC, 10_003e6, 2, 0, account)),
-                health.data
-            )
-        );
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, WETH, account);
-        assertGt(amount, 0);
-        assertLt(amount, 10e18);
-        _manage(POOL, abi.encodeCall(ILensAaveWithdraw.withdraw, (WETH, amount, account)));
-        assertEq(IERC20(WETH).balanceOf(account), amount);
-        assertGe(_healthValue(health.target, health.data), 1e18);
     }
 
     /// @dev Only the initial USDC funding is synthetic. Shares, adapter exits and transfers use the pinned vault.

@@ -748,7 +748,7 @@ contract RecipeBuildTest is Test {
             uint216(capacity),
             address(0x423),
             abi.encodeWithSignature(
-                "liquidityWithBorrow(address,address,address)", address(0x422), address(0x400), address(0x104)
+                "liquidity(address,address,address)", address(0x422), address(0x400), address(0x104)
             ),
             0
         );

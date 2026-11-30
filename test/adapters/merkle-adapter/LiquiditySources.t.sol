@@ -47,12 +47,6 @@ contract LiquiditySourcesTest is Test {
     }
 
     /// forge-config: default.isolate = true
-    function test_AaveBorrowZeroNeedSkipsProtocolReads() public {
-        assertEq(aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT, 0), 0);
-        vm.snapshotGasLastCall("AaveV3Liquidity", "liquidityWithBorrow_zeroNeed");
-    }
-
-    /// forge-config: default.isolate = true
     function test_AaveV4ZeroNeedSkipsProtocolReads() public {
         assertEq(aaveV4.liquidity(SPOKE, 3, ACCOUNT, 0), 0);
         vm.snapshotGasLastCall("AaveV4Liquidity", "liquidity_zeroNeed");
@@ -77,15 +71,8 @@ contract LiquiditySourcesTest is Test {
     }
 
     function testFuzz_AaveNeededAmountCapsLiquidity(uint128 balance, uint128 cash, uint256 needed) public {
-        _aave(1e8, 6, balance, cash, 1000e8, 0);
+        _aave(balance, cash);
         assertEq(aaveV3.liquidity(POOL, ASSET, ACCOUNT, needed), Math.min(needed, Math.min(balance, cash)));
-    }
-
-    function testFuzz_AaveBorrowNeededAmountCapsSolventLiquidity(uint256 needed) public {
-        _aave(1e8, 6, 1000e6, 1000e6, 1000e8, 400e8);
-        _mock(POOL, abi.encodeWithSignature("getUserConfiguration(address)", ACCOUNT), abi.encode(3));
-        uint256 capacity = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        assertEq(aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT, needed), Math.min(needed, capacity));
     }
 
     function testFuzz_AaveV4NeededAmountCapsLiquidity(uint128 supply, uint128 cash, uint128 added, uint256 needed)
@@ -103,8 +90,6 @@ contract LiquiditySourcesTest is Test {
     function test_PositiveNeedPreservesReadFailures() public {
         vm.expectRevert();
         aaveV3.liquidity(POOL, ASSET, ACCOUNT, 1);
-        vm.expectRevert();
-        aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT, 1);
         vm.expectRevert();
         aaveV4.liquidity(SPOKE, 3, ACCOUNT, 1);
         vm.expectRevert();
@@ -125,7 +110,7 @@ contract LiquiditySourcesTest is Test {
 
     function test_RecipePassesRemainingNeedInCommittedOrder() public {
         _vault(60e6, 60e6, address(0));
-        _aave(1e8, 6, 30e6, 30e6, 1000e8, 0);
+        _aave(30e6, 30e6);
         _aaveV4(5e6, 5e6, 5e6);
         _mock(EULER_VAULT, abi.encodeCall(IERC4626.maxWithdraw, (ACCOUNT)), abi.encode(50e6));
         uint256[] memory values = _fundingResults();
@@ -145,98 +130,13 @@ contract LiquiditySourcesTest is Test {
 
     /// forge-config: default.isolate = true
     function test_AaveWithdrawUsesVirtualLiquidityWithoutHealthChecks() public {
-        _aave(1e8, 6, 1000e6, 1000e6, 1000e8, 400e8);
-        _mock(POOL, abi.encodeWithSignature("getUserEMode(address)", ACCOUNT), abi.encode(1));
-        _mock(ASSET, abi.encodeWithSignature("balanceOf(address)", ATOKEN), abi.encode(0));
-        _mock(POOL, abi.encodeWithSignature("getVirtualUnderlyingBalance(address)", ASSET), abi.encode(uint128(100e6)));
+        _aave(1000e6, 100e6);
         uint256 amount = aaveV3.liquidity(POOL, ASSET, ACCOUNT);
         vm.snapshotGasLastCall("AaveV3Liquidity", "liquidity");
         assertEq(amount, 100e6);
         amount = aaveV3.liquidity(POOL, ASSET, ACCOUNT, 50e6);
         vm.snapshotGasLastCall("AaveV3Liquidity", "liquidity_needed");
         assertEq(amount, 50e6);
-    }
-
-    /// forge-config: default.isolate = true
-    function test_AaveWithdrawProtectsDebtAndPoolLiquidity() public {
-        _aave(1e8, 6, 1000e6, 1000e6, 1000e8, 400e8);
-        _mock(POOL, abi.encodeWithSignature("getUserConfiguration(address)", ACCOUNT), abi.encode(3));
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        vm.snapshotGasLastCall("AaveV3Liquidity", "liquidityWithBorrow");
-        assertGt(amount, 499e6);
-        assertLt(amount, 500e6);
-        assertGe((1000e8 - amount.mulDiv(1e8, 1e6)).mulDiv(8000, 10_000), 400e8);
-        amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT, 100e6);
-        vm.snapshotGasLastCall("AaveV3Liquidity", "liquidityWithBorrow_needed");
-        assertEq(amount, 100e6);
-        _mock(POOL, abi.encodeWithSignature("getVirtualUnderlyingBalance(address)", ASSET), abi.encode(uint128(100e6)));
-        assertEq(aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT), 100e6);
-    }
-
-    /// forge-config: default.isolate = true
-    function test_AaveWithdrawRejectsInsolventNonCollateralExit() public {
-        _aave(1e8, 6, 1000e6, 1000e6, 450e8, 400e8);
-        _mock(
-            POOL,
-            abi.encodeWithSignature("getUserAccountData(address)", ACCOUNT),
-            abi.encode(450e8, 400e8, 0, 8000, 7000, 0.9e18)
-        );
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        vm.snapshotGasLastCall("AaveV3Liquidity", "liquidityWithBorrow_insolvent");
-        assertEq(amount, 0);
-        _mock(
-            POOL,
-            abi.encodeWithSignature("getUserAccountData(address)", ACCOUNT),
-            abi.encode(600e8, 400e8, 0, 8000, 7000, 1.2e18)
-        );
-        amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        vm.snapshotGasLastCall("AaveV3Liquidity", "liquidityWithBorrow_nonCollateral");
-        assertEq(amount, 1000e6);
-    }
-
-    function testFuzz_AaveWithdrawPreservesSolvency(uint64 debtSeed) public {
-        uint256 debt = bound(debtSeed, 1, 800e8);
-        _aave(1e8, 6, 1000e6, 1000e6, 1000e8, debt);
-        _mock(POOL, abi.encodeWithSignature("getUserConfiguration(address)", ACCOUNT), abi.encode(3));
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        assertGe((1000e8 - amount.mulDiv(1e8, 1e6)).mulDiv(8000, 10_000), debt);
-    }
-
-    function test_AaveMixedCollateralPreservesRoundedHealth() public {
-        _aave(1e8, 6, 1000e6, 1000e6, 2000e8, 1200e8);
-        _mock(POOL, abi.encodeWithSignature("getUserConfiguration(address)", ACCOUNT), abi.encode(11));
-        address secondAsset = address(0x201);
-        _mock(POOL, abi.encodeWithSignature("getReserveAddressById(uint16)", uint16(1)), abi.encode(secondAsset));
-        _mock(
-            POOL,
-            abi.encodeWithSignature("getConfiguration(address)", secondAsset),
-            abi.encode((_aaveConfiguration(6) & ~(uint256(0xffff) << 16)) | (uint256(8500) << 16))
-        );
-        _mock(
-            POOL,
-            abi.encodeWithSignature("getUserAccountData(address)", ACCOUNT),
-            abi.encode(2000e8, 1200e8, 0, 8250, 7000, 1.375e18)
-        );
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        uint256 remaining = 1000e8 - amount.mulDiv(1e8, 1e6);
-        uint256 collateral = remaining + 1000e8;
-        // Aave V3.3/V3.4 truncate the new aggregate threshold before computing health.
-        uint256 threshold = (remaining * 8000 + 1000e8 * 8500) / collateral;
-        uint256 weighted = (collateral * threshold + 5000) / 10_000;
-        assertGe(weighted, 1200e8);
-    }
-
-    function test_AaveUnsupportedModePausedAndInactiveReturnZero() public {
-        _aave(1e8, 6, 10_000e6, 10_000e6, 1000e8, 0);
-        _mock(POOL, abi.encodeWithSignature("getUserEMode(address)", ACCOUNT), abi.encode(1));
-        assertEq(aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT), 0);
-        _mock(POOL, abi.encodeWithSignature("getUserEMode(address)", ACCOUNT), abi.encode(0));
-        uint256 configuration = _aaveConfiguration(6) | (uint256(1) << 60);
-        _mock(POOL, abi.encodeWithSignature("getConfiguration(address)", ASSET), abi.encode(configuration));
-        assertEq(aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT), 0);
-        configuration = _aaveConfiguration(6) & ~(uint256(1) << 56);
-        _mock(POOL, abi.encodeWithSignature("getConfiguration(address)", ASSET), abi.encode(configuration));
-        assertEq(aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT), 0);
     }
 
     /// forge-config: default.isolate = true
@@ -408,36 +308,9 @@ contract LiquiditySourcesTest is Test {
         assertEq(response.length, 0);
     }
 
-    function test_AaveExpensiveLowDecimalCollateralReservesNativeRounding() public {
-        _aave(60_000e8, 8, 1e8, 1e8, 60_000e8, 24_000e8);
-        _mock(POOL, abi.encodeWithSignature("getUserConfiguration(address)", ACCOUNT), abi.encode(3));
-        uint256 amount = aaveV3.liquidityWithBorrow(POOL, ASSET, ACCOUNT);
-        assertLt(amount, 5e7);
-        uint256 remainingCollateralBase = 60_000e8 - (amount + 4).mulDiv(60_000e8, 1e8);
-        assertGe(remainingCollateralBase.mulDiv(8000, 10_000), 24_000e8);
-    }
-
-    function _aave(uint256 price, uint256 decimals, uint256 owned, uint256 cash, uint256 collateral, uint256 debt)
-        internal
-    {
-        _mock(POOL, abi.encodeWithSignature("getUserEMode(address)", ACCOUNT), abi.encode(0));
-        _mock(
-            POOL, abi.encodeWithSignature("getConfiguration(address)", ASSET), abi.encode(_aaveConfiguration(decimals))
-        );
-        _mock(POOL, abi.encodeWithSignature("getUserConfiguration(address)", ACCOUNT), abi.encode(debt > 0 ? 1 : 0));
-        _mock(POOL, abi.encodeWithSignature("getReserveAddressById(uint16)", uint16(0)), abi.encode(ASSET));
+    function _aave(uint256 owned, uint128 cash) internal {
         _mock(POOL, abi.encodeWithSignature("getReserveAToken(address)", ASSET), abi.encode(ATOKEN));
-        _mock(POOL, abi.encodeWithSignature("getVirtualUnderlyingBalance(address)", ASSET), abi.encode(uint128(cash)));
-        _mock(POOL, abi.encodeWithSignature("getReserveNormalizedIncome(address)", ASSET), abi.encode(12e26));
-        _mock(POOL, abi.encodeWithSignature("ADDRESSES_PROVIDER()"), abi.encode(ORACLE));
-        _mock(
-            POOL,
-            abi.encodeWithSignature("getUserAccountData(address)", ACCOUNT),
-            abi.encode(collateral, debt, collateral * 7 / 10, 8000, 7000, 8e18)
-        );
-        _mock(ORACLE, abi.encodeWithSignature("getPriceOracle()"), abi.encode(ORACLE));
-        _mock(ORACLE, abi.encodeWithSignature("getAssetPrice(address)", ASSET), abi.encode(price));
-        _mock(ASSET, abi.encodeWithSignature("balanceOf(address)", ATOKEN), abi.encode(cash));
+        _mock(POOL, abi.encodeWithSignature("getVirtualUnderlyingBalance(address)", ASSET), abi.encode(cash));
         _mock(ATOKEN, abi.encodeWithSignature("balanceOf(address)", ACCOUNT), abi.encode(owned));
     }
 
@@ -491,10 +364,6 @@ contract LiquiditySourcesTest is Test {
         uint256[] memory inputs = new uint256[](1);
         inputs[0] = type(uint256).max;
         return executor.execute(recipe.queries, recipe.steps, inputs, new bytes[](0));
-    }
-
-    function _aaveConfiguration(uint256 decimals) internal pure returns (uint256) {
-        return 7000 | (uint256(8000) << 16) | (decimals << 48) | (uint256(1) << 56) | (uint256(1) << 58);
     }
 
     function _vault(uint256 owned, uint256 idle, address adapter) internal {
