@@ -16,6 +16,14 @@ interface IMorphoLiquidity {
     /// @notice Returns Morpho V2 vault withdrawal capacity through its currently configured liquidity adapter.
     function liquidity(address vault, address account) external view returns (uint256);
 
+    /**
+     * @notice Returns liquidity capped by needed, or zero without protocol reads when needed is zero.
+     * @dev Uses the same exit gates, share valuation and adapter bounds as liquidity(vault, account).
+     * Bind needed to the recipe's remaining funding shortfall to preserve source priority.
+     * @param needed Maximum required amount in underlying asset units.
+     */
+    function liquidity(address vault, address account, uint256 needed) external view returns (uint256);
+
     /// @notice Returns the account's Morpho Blue supply capped by market liquidity and singleton token balance.
     /// @dev Uses Morpho's accrued market balances and downward-rounded share conversion, in loan-token units.
     function liquidity(address morpho, MarketParams calldata marketParams, address account)

@@ -1,4 +1,9 @@
 LiquiditySources
+├── Needed-amount queries
+│   ├── It returns zero without protocol reads when no funding remains
+│   ├── It returns the smaller of the remaining need and protocol capacity
+│   ├── It retains debt-aware Aave checks and positive-query failures
+│   └── It binds each next venue to the preceding recipe result, not caller input
 ├── Aave V3 liquidity-only withdrawal
 │   ├── It returns the smaller of the aToken balance and virtual underlying liquidity
 │   └── It does not read debt, health, modes, reserve flags, prices or raw token balances
@@ -15,6 +20,9 @@ LiquiditySources
 │   ├── It does not read debt, health, oracle prices or raw token balances
 │   ├── It propagates failed protocol reads
 │   └── On a mainnet fork its quoted amount withdraws the supplied position through MerkleAccount
+├── Euler withdrawal
+│   ├── It caps the vault's native maxWithdraw for the explicit account
+│   └── It skips all vault queries when no funding remains
 └── Morpho V2 withdrawal
     ├── It accounts for accrued interest and fee-share dilution
     ├── It uses idle assets and only the configured exit market

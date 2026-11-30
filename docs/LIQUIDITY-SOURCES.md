@@ -6,6 +6,7 @@ Each protocol's queries live in their own stateless contract, deployed independe
 new ImmutableFactory(type(AaveV3Liquidity).creationCode);
 new ImmutableFactory(type(AaveV4Liquidity).creationCode);
 new ImmutableFactory(type(MorphoLiquidity).creationCode);
+new ImmutableFactory(type(EulerLiquidity).creationCode);
 // Then factory.create("") creates and registers an instance.
 ```
 
@@ -23,14 +24,39 @@ and its executor role remain the authorization boundary.
 | `AaveV3Liquidity.liquidity(pool, asset, account)`           | Minimum of aToken balance and virtual underlying liquidity, matching `AaveV3Adapter`.                     |
 | `AaveV3Liquidity.liquidityWithBorrow(pool, asset, account)` | aToken balance, underlying/virtual cash and collateral headroom at the protocol's `1e18` health boundary. |
 | `AaveV4Liquidity.liquidity(spoke, reserveId, account)`      | Minimum of account supplied assets, Hub liquidity and Spoke added assets; no debt calculations.           |
+| `EulerLiquidity.liquidity(vault, account)`                  | The Euler vault's native `maxWithdraw(account)` in underlying asset units.                                |
 | `MorphoLiquidity.liquidity(vault, account)`                 | Fee-adjusted share value, exit gates and idle assets plus the single configured liquidity-adapter exit.   |
 
 `MorphoLiquidity.liquidity(morpho, marketParams, account)` covers a direct Blue loan-supply position. It uses the same calculation as Morpho's `VaultV2LiquidityLib.morphoMarketAdapterLiquidity`: accrued market balances and fee dilution, downward-rounded supply shares, market supply minus borrowing, and the actual loan-token balance held by Morpho. The explicit account replaces the vault adapter as the source of supply shares. Both entry points share this arithmetic. The recipe consumes one scalar read; the helper reads the market once. The existing vault overload is unchanged.
 
 Every successful response is one ABI-encoded `uint256` in the funding token's
 base units. Account arguments are explicit: the query caller is the RecipeExecutor,
-not the adapter. Euler and Morpho V1 withdrawals use their vault's native
-`maxWithdraw(account)` directly.
+not the adapter. Direct Morpho Vault V1 funding sources are unsupported.
+
+For ordered funding, the Aave, Euler and Morpho Vault V2 queries accept a final `uint256 needed` argument:
+
+```solidity
+aaveV3.liquidity(pool, asset, account, needed);
+aaveV3.liquidityWithBorrow(pool, asset, account, needed);
+aaveV4.liquidity(spoke, reserveId, account, needed);
+morpho.liquidity(vault, account, needed);
+euler.liquidity(vault, account, needed);
+```
+
+These overloads return zero before any protocol read when `needed == 0`. Otherwise,
+they return `min(needed, capacity)` using the same protocol calculations and checks
+as the full-capacity queries above. Positive requests still propagate failed reads.
+
+Bind `needed` to the recipe's calculated remaining shortfall, never to a caller
+input. Process sources in the committed order, withdraw the returned amount, then
+subtract it from the shortfall before querying the next source. The capped result
+replaces the recipe's separate `min(capacity, remaining need)` calculation. Once
+funded, later helpers return immediately and their venues are not queried.
+Full-capacity queries remain available for position views.
+
+Using the overloads requires deploying the updated helpers and rebuilding recipes
+with their new selectors and shortfall bindings. Existing saved recipes keep their
+original query behavior; the executor and account contracts need no changes.
 
 `AaveV3Liquidity.liquidity` only sizes liquidity. It does not inspect debt, health, reserve flags,
 account modes or prices. Aave's withdrawal itself still enforces protocol checks.
@@ -90,7 +116,7 @@ MerkleAccount. The mixed-collateral Aave test also runs at block 22,000,000 with
 `MAINNET_FORK_BLOCK=22000000 --match-test test_MainnetAaveV3MixedCollateral` to
 check the older aggregate-threshold rounding. Unit/fuzz tests cover
 withdrawal solvency, native-unit rounding, pool cash, unsupported Aave V3 states,
-Aave V4 account/Hub/Spoke liquidity bounds,
+Aave V4 account/Hub/Spoke liquidity bounds, Euler native withdrawal caps,
 Morpho V2's configured exit market, accrued interest, exit gates and failed reads.
 Borrow health-factor tests remain separate and do not depend on these liquidity sources.
 
