@@ -181,7 +181,13 @@ library RecoveryRecipe {
         pure
         returns (uint256 remainingAfter, uint256 callIndex)
     {
-        uint256 take = builder.binary(OP_MIN, remaining, _read(builder, source.capacity));
+        ExecutingRecipe.Read memory capacity = ExecutingRecipe.Read({
+            target: source.capacity.target, data: source.capacity.data, offset: source.capacity.offset
+        });
+        uint256 offset = ExecutingRecipe.liquidityShortfallOffset(capacity);
+        uint256 take = offset == 0
+            ? builder.binary(OP_MIN, remaining, _read(builder, source.capacity))
+            : builder.readCappedLiquidity(capacity, offset, remaining);
         callIndex = builder.manage(take, source.leaves, ExecutingRecipe.amountBindings(source.amountOffsets, take));
         remainingAfter = builder.binary(OP_SUB, remaining, take);
     }

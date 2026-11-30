@@ -341,6 +341,27 @@ library ExecutingRecipe {
         }
     }
 
+    /// @dev Capped reader calls end in one static word reserved for the live shortfall.
+    function liquidityShortfallOffset(Read memory source) internal pure returns (uint256) {
+        bytes4 selector = bytes4(source.data);
+        uint256 length = source.data.length;
+        if (source.offset > 0) return 0;
+        if (length == 132 && (selector == 0xb544e3d7 || selector == 0x069b7363)) return 100;
+        if (length == 100 && selector == 0x62adf2c9) return 68;
+        if (length == 260 && selector == 0xd6bb8edf) return 228;
+        return 0;
+    }
+
+    function readCappedLiquidity(Builder memory builder, Read memory source, uint256 offset, uint256 need)
+        internal
+        pure
+        returns (uint256)
+    {
+        uint256[] memory bindings = new uint256[](1);
+        bindings[0] = binding(offset, need);
+        return readQuery(builder, Query({target: source.target, data: source.data, bindings: bindings, offset: 0}));
+    }
+
     function fund(Builder memory builder, Funding memory funding, uint256 amount)
         internal
         pure
@@ -352,6 +373,7 @@ library ExecutingRecipe {
         for (uint256 i; i < length; ++i) {
             Source memory source = funding.sources[i];
             uint256 capacity;
+            uint256 shortfallOffset = liquidityShortfallOffset(source.capacity);
             if (source.prepare.target == address(0)) {
                 if (source.prepare.data.length > 0) revert InvalidConfiguration();
             } else {
@@ -360,12 +382,13 @@ library ExecutingRecipe {
             if (source.capacity.target == address(0)) {
                 if (i + 1 != length) revert InvalidConfiguration();
                 if (source.capacity.data.length > 0 || source.capacity.offset > 0) revert InvalidConfiguration();
-            } else {
+            } else if (shortfallOffset == 0) {
                 capacity = read(builder, source.capacity);
             }
             uint256 cash = balance(builder, funding.asset, funding.account);
             uint256 take = binary(builder, OP_SATURATING_SUB, amount, cash);
-            if (source.capacity.target != address(0)) take = binary(builder, OP_MIN, take, capacity);
+            if (shortfallOffset > 0) take = readCappedLiquidity(builder, source.capacity, shortfallOffset, take);
+            else if (source.capacity.target != address(0)) take = binary(builder, OP_MIN, take, capacity);
             sourceAmounts[i] = uint216(take);
             sourceCalls[i] = manage(builder, take, source.leaves, amountBindings(source.amountOffsets, take));
         }

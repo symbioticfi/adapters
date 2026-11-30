@@ -10,7 +10,7 @@ import {RecipeExecutor} from "src/contracts/merkle-adapter/automations/RecipeExe
 import {ImmutableFactory} from "src/contracts/common/ImmutableFactory.sol";
 import {ExecutingRecipe} from "script/recipes/ExecutingRecipe.sol";
 import {OP_SUB} from "src/interfaces/merkle-adapter/IRecipes.sol";
-import {MarketParams, Market} from "morpho-blue/src/interfaces/IMorpho.sol";
+import {IMorpho, Market, MarketParams, Position} from "morpho-blue/src/interfaces/IMorpho.sol";
 import {IERC4626} from "@openzeppelin/contracts/interfaces/IERC4626.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -56,6 +56,37 @@ contract LiquiditySourcesTest is Test {
     function test_MorphoZeroNeedSkipsProtocolReads() public {
         assertEq(morpho.liquidity(VAULT, ACCOUNT, 0), 0);
         vm.snapshotGasLastCall("MorphoLiquidity", "liquidity_zeroNeed");
+    }
+
+    /// forge-config: default.isolate = true
+    function test_MorphoBlueZeroNeedSkipsProtocolReads() public {
+        MarketParams memory params;
+        uint256 amount = morpho.liquidity(MORPHO, params, ACCOUNT, 0);
+        vm.snapshotGasLastCall("MorphoLiquidity", "blue_zeroNeed");
+        assertEq(amount, 0);
+    }
+
+    /// forge-config: default.isolate = true
+    function test_MorphoBlueNeededAmountCapsLiquidity() public {
+        MarketParams memory params =
+            MarketParams({loanToken: ASSET, collateralToken: address(2), oracle: ORACLE, irm: address(0), lltv: 8e17});
+        bytes32 id = keccak256(abi.encode(params));
+        Position memory position = Position({supplyShares: 100e12, borrowShares: 0, collateral: 0});
+        Market memory market = Market({
+            totalSupplyAssets: 100e6,
+            totalSupplyShares: 100e12,
+            totalBorrowAssets: 20e6,
+            totalBorrowShares: 20e12,
+            lastUpdate: uint128(block.timestamp),
+            fee: 0
+        });
+        _mock(MORPHO, abi.encodeWithSelector(IMorpho.position.selector, id, ACCOUNT), abi.encode(position));
+        _mock(MORPHO, abi.encodeWithSelector(IMorpho.market.selector, id), abi.encode(market));
+        _mock(ASSET, abi.encodeWithSignature("balanceOf(address)", MORPHO), abi.encode(80e6));
+        uint256 amount = morpho.liquidity(MORPHO, params, ACCOUNT, 50e6);
+        vm.snapshotGasLastCall("MorphoLiquidity", "blue_needed");
+        assertEq(amount, 50e6);
+        assertEq(morpho.liquidity(MORPHO, params, ACCOUNT, 90e6), 80e6);
     }
 
     /// forge-config: default.isolate = true

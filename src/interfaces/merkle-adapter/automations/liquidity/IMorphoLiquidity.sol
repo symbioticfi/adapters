@@ -30,6 +30,13 @@ interface IMorphoLiquidity {
         external
         view
         returns (uint256);
+
+    /// @notice Returns the account's Morpho Blue liquidity capped by the required loan-token amount.
+    /// @dev Returns zero before reading Morpho when needed is zero.
+    function liquidity(address morpho, MarketParams calldata marketParams, address account, uint256 needed)
+        external
+        view
+        returns (uint256);
 }
 
 /* Native Morpho Vault V2/adapter read subsets used by the copied VaultV2LiquidityLib. */

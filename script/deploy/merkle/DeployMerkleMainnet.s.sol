@@ -12,6 +12,7 @@ import {
 } from "src/contracts/merkle-adapter/automations/health-factors/MorphoBlueHealthFactor.sol";
 import {AaveV3Liquidity} from "src/contracts/merkle-adapter/automations/liquidity/AaveV3Liquidity.sol";
 import {AaveV4Liquidity} from "src/contracts/merkle-adapter/automations/liquidity/AaveV4Liquidity.sol";
+import {EulerLiquidity} from "src/contracts/merkle-adapter/automations/liquidity/EulerLiquidity.sol";
 import {MorphoLiquidity} from "src/contracts/merkle-adapter/automations/liquidity/MorphoLiquidity.sol";
 import {RecipeCapability} from "src/contracts/merkle-adapter/capabilities/RecipeCapability.sol";
 import {ThreeFPolicy} from "src/contracts/merkle-adapter/capabilities/policies/ThreeFPolicy.sol";
@@ -38,7 +39,7 @@ contract DeployMerkleMainnetScript is DeployMerkleBase {
         address oracleRegistry;
         address connectorImplementation;
         address[3] healthFactors;
-        address[3] liquidity;
+        address[4] liquidity;
     }
 
     error InvalidMainnetDependency();
@@ -76,8 +77,12 @@ contract DeployMerkleMainnetScript is DeployMerkleBase {
         infrastructure.recipeExecutorFactory = address(new ImmutableFactory(type(RecipeExecutor).creationCode));
         infrastructure.healthFactors =
             [address(new AaveHealthFactor()), address(new EulerHealthFactor()), address(new MorphoBlueHealthFactor())];
-        infrastructure.liquidity =
-            [address(new AaveV3Liquidity()), address(new AaveV4Liquidity()), address(new MorphoLiquidity())];
+        infrastructure.liquidity = [
+            address(new AaveV3Liquidity()),
+            address(new AaveV4Liquidity()),
+            address(new MorphoLiquidity()),
+            address(new EulerLiquidity())
+        ];
         infrastructure.policyFactory = address(new MigratablesFactory(_scriptOwner()));
         MigratablesFactory(infrastructure.policyFactory)
             .whitelist(
@@ -134,7 +139,9 @@ contract DeployMerkleMainnetScript is DeployMerkleBase {
         vm.serializeAddress("liquidity", "aaveV3", infrastructure.liquidity[0]);
         vm.serializeAddress("liquidity", "aaveV4", infrastructure.liquidity[1]);
         vm.serializeAddress("liquidity", "morpho", infrastructure.liquidity[2]);
-        string memory liquidity = vm.serializeAddress("liquidity", "morphoBlue", infrastructure.liquidity[2]);
+        vm.serializeAddress("liquidity", "morphoBlue", infrastructure.liquidity[2]);
+        vm.serializeAddress("liquidity", "euler", infrastructure.liquidity[3]);
+        string memory liquidity = vm.serializeBool("liquidity", "capped", true);
         vm.serializeAddress("threef", "policyFactory", infrastructure.policyFactory);
         string memory threeF = vm.serializeAddress("threef", "requestsFactory", THREE_F_REQUESTS_FACTORY);
         vm.serializeAddress("ll", "connectorFactory", connectorFactory);

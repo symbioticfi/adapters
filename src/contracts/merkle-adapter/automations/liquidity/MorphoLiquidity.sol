@@ -44,4 +44,14 @@ contract MorphoLiquidity is IMorphoLiquidity {
         uint256 supplyShares = IMorpho(morpho).position(marketParams.id(), account).supplyShares;
         return VaultV2LiquidityLib.morphoMarketLiquidity(morpho, marketParams, supplyShares);
     }
+
+    /// @inheritdoc IMorphoLiquidity
+    function liquidity(address morpho, MarketParams calldata marketParams, address account, uint256 needed)
+        public
+        view
+        returns (uint256)
+    {
+        if (needed == 0) return 0;
+        return Math.min(needed, liquidity(morpho, marketParams, account));
+    }
 }

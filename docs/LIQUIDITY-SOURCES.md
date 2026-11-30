@@ -31,12 +31,13 @@ Every successful response is one ABI-encoded `uint256` in the funding token's
 base units. Account arguments are explicit: the query caller is the RecipeExecutor,
 not the adapter. Direct Morpho Vault V1 funding sources are unsupported.
 
-For ordered funding, the Aave, Euler and Morpho Vault V2 queries accept a final `uint256 needed` argument:
+For ordered funding, the Aave, Euler, Morpho Blue and Morpho Vault V2 queries accept a final `uint256 needed` argument:
 
 ```solidity
 aaveV3.liquidity(pool, asset, account, needed);
 aaveV4.liquidity(spoke, reserveId, account, needed);
 morpho.liquidity(vault, account, needed);
+morpho.liquidity(morphoSingleton, marketParams, account, needed);
 euler.liquidity(vault, account, needed);
 ```
 
@@ -98,6 +99,16 @@ Borrow health-factor tests remain separate and do not depend on these liquidity 
 
 ## Mainnet deployment
 
-The shared Vault V2 / Blue helper is `0xA8033BfAf6315D05d119a339bA94B0402E93e886` (transaction `0x5e537c447b19a498ef0069621932a3d07dffad835efe5c38a5129342616afd2f`). It replaces the Vault V2-only helper `0xdF417AeC7db5d2A1A2AdCFcc73E058aC1835608f` for newly compiled recipes. Existing saved recipes keep their original reads until their owners update them.
+These readers support the shortfall-bound overloads. Saved recipes retain their original
+immutable reader addresses until the owner publishes a replacement.
 
-Deploy with `script/deploy/merkle/DeployMorphoLiquidity.s.sol:DeployMorphoLiquidity`; the contract is stateless and has no owner or initialization arguments.
+| Reader            | Ethereum mainnet address                                                                                                | Receipt                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `AaveV3Liquidity` | [`0xc486661e279a1e634578269d888ecdf991c90b09`](https://etherscan.io/address/0xc486661e279a1e634578269d888ecdf991c90b09) | [Deployment transaction](https://etherscan.io/tx/0xd160bfb1eb879a6ab9f3be8a723a271f357b2db225b4491f9f820d6309e85e31) |
+| `AaveV4Liquidity` | [`0x8bb9ae846ad691493ec194c16fd4639f99260d43`](https://etherscan.io/address/0x8bb9ae846ad691493ec194c16fd4639f99260d43) | [Deployment transaction](https://etherscan.io/tx/0x57601ea9925e27abea73b10f5b8a4d6c462d476e99cff81fdbb5afb2d7a1c0d1) |
+| `MorphoLiquidity` | [`0x1b1dfd699248c0429d16abab1924570a1c17bdb2`](https://etherscan.io/address/0x1b1dfd699248c0429d16abab1924570a1c17bdb2) | [Deployment transaction](https://etherscan.io/tx/0x58ee9ad1d01e91adb6c1fc4378e88f2886bd9f7f8584711dc73e5e23bf99524a) |
+| `EulerLiquidity`  | [`0xc1d87ad965e1a14ac60958d1568913100c096e95`](https://etherscan.io/address/0xc1d87ad965e1a14ac60958d1568913100c096e95) | [Deployment transaction](https://etherscan.io/tx/0x541963a575964e7173c8ba7c7effbc384ebbde186985c6f3a1c4bdf21832d1cb) |
+
+Deploy the reader set with
+`script/deploy/merkle/DeployLiquidityReaders.s.sol:DeployLiquidityReaders`.
+The contracts are stateless and need no owner or initialization arguments.
