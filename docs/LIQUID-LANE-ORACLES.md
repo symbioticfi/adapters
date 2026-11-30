@@ -22,6 +22,12 @@ Centrifuge, Pareto, Hastra and the nine Lagoon vaults below already quote USDC. 
 
 Prices represent the source's published mark, not guaranteed liquidation proceeds. Lagoon/Centrifuge conversions and TBILL preview use NAV before future redemption fees; HYBOND uses the second value of `previewRedeem`, the gross amount before the express redemption fee. Midas keeps the configured execution feed, including its published markdown. Bounds, source choice and freshness windows must be reviewed when deploying each instance; the test's wide bounds are not production settings.
 
+## proUSDneutr
+
+The Ethereum proUSDneutr connector oracle reads the [Mellow issuer Oracle](https://etherscan.io/address/0x92D1acB373F0B1C60d44C866fBed1e1E3B199787) for USDC. Mellow's [redeem queue](https://etherscan.io/address/0xf56Ab6dbaFe193f505837C4Ba3e9ec605498Db64) computes raw assets as `shares * 1e18 / priceD18`. The adapter inverts this report and returns USDC per whole share at 18 decimals. It rejects zero, suspicious, stale and future-dated reports and applies the deployment's price bounds. The USDC deposit queue used a 30-hour oracle age limit at the reviewed state.
+
+The test replays the issuer report at block 26341397. At block 26530922, share supply was zero and the latest issuer report was already outside the 30-hour window. Production onboarding requires a fresh report, reviewed price bounds and an explicit connector registration.
+
 ## Verified mainnet inventory
 
 The source bindings and exact prices were captured at block **26354796** and are replayed by `OracleCoverageMainnetTest`. It deploys the actual oracle bytecode on the fork and checks 42 assets against their native issuer quotes and payment-asset bindings. fxLOOP is additionally checked at its own finalized reference block 26433989 by `FxLoopOracleMainnetTest`. USN and wYLDS are conversion dependencies, not purchase entries. Receipt-only claims are not ERC-20 purchase assets.
