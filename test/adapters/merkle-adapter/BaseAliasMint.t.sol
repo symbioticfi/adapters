@@ -9,7 +9,6 @@ import {ExecutingRecipe} from "script/recipes/ExecutingRecipe.sol";
 
 import {AssetRateLimits} from "src/contracts/merkle-adapter/libraries/AssetRateLimits.sol";
 
-import {IThreeFPushRequest} from "src/interfaces/3f-adapter/IThreeFPushRequest.sol";
 import {IMerkleAccount} from "src/interfaces/merkle-adapter/IMerkleAccount.sol";
 import {IRecipes} from "src/interfaces/merkle-adapter/IRecipes.sol";
 import {IThreeFPolicy} from "src/interfaces/merkle-adapter/capabilities/policies/IThreeFPolicy.sol";
@@ -179,13 +178,6 @@ contract BaseAliasMintTest is Test {
         assertEq(yieldAssets, 1e6);
     }
 
-    function test_NoOpMintRollsBackPolicyAndAllowance() public {
-        vm.mockCall(_request, abi.encodeCall(IThreeFPushRequest.mint, (10e6, 1e6)), bytes(""));
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintBalance.selector);
-        _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 10e6, 1e6));
-        _assertUnspent(20e6);
-    }
-
     function test_MintChecksCallerBoundsAndRevokedAuthorization() public {
         vm.expectRevert(IThreeFPolicy.InvalidPushMintAuthorization.selector);
         _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 9e6, 1e6));
@@ -214,25 +206,6 @@ contract BaseAliasMintTest is Test {
                 IThreeFPolicy.beginPushMint.selector
             )
         );
-        AccessManager(_deployment.manager).multicall(batch);
-        _assertUnspent(20e6);
-    }
-
-    function test_CheckCannotFinishWithoutStarting() public {
-        vm.prank(_deployment.manager);
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintBalance.selector);
-        IThreeFPolicy(_deployment.policy).finishPushMint(BaseChain.BASE_USDC);
-    }
-
-    function test_DoubleBeginRollsBackCharge() public {
-        (, bytes memory data) = _decode(BaseAliasPayloads.mintThreeF(_deployment, _request, 10e6, 1e6));
-        bytes[] memory mint = abi.decode(data.slice(4), (bytes[]));
-        bytes[] memory batch = new bytes[](2);
-        batch[0] = mint[0];
-        batch[1] = mint[0];
-
-        vm.prank(BaseAliasPayloads.aliasOf(_deployment));
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintBalance.selector);
         AccessManager(_deployment.manager).multicall(batch);
         _assertUnspent(20e6);
     }

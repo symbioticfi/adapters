@@ -105,7 +105,7 @@ contract BaseAliasPayloadsTest is Test {
     function test_MintPinsTheManagerAndPolicyAndCarriesOfferBounds() public view {
         address request = address(0x3F);
         bytes[] memory calls = _batch(BaseAliasPayloads.mintThreeF(_deployment, request, 10e6, 1e6));
-        assertEq(calls.length, 5);
+        assertEq(calls.length, 4);
         _assertExecute(
             calls[0],
             _deployment.policy,
@@ -114,9 +114,6 @@ contract BaseAliasPayloadsTest is Test {
         _assertExecute(calls[1], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 10e6)));
         _assertExecute(calls[2], request, abi.encodeCall(IThreeFPushRequest.mint, (10e6, 1e6)));
         _assertExecute(calls[3], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 0)));
-        _assertExecute(
-            calls[4], _deployment.policy, abi.encodeCall(IThreeFPolicy.finishPushMint, (BaseChain.BASE_USDC))
-        );
     }
 
     function test_BridgeRoutesFundsBetweenTheMerkleAccountAndManager() public view {

@@ -49,8 +49,6 @@ contract ThreeFPolicy is MigratableEntity, Multicallable, IThreeFPolicy {
     /// @inheritdoc IThreeFPolicy
     mapping(address asset => mapping(address underlyingAsset => AssetRateLimits.AssetLimit)) public assetLimits;
 
-    bytes32 internal transient _pushMintBalanceCheck;
-
     /* MODIFIERS */
 
     modifier onlyAccount() {
@@ -116,26 +114,13 @@ contract ThreeFPolicy is MigratableEntity, Multicallable, IThreeFPolicy {
         public
         onlyAccount
     {
-        if (_pushMintBalanceCheck != bytes32(0)) revert InvalidPushMintBalance();
         if (IThreeFPushRequest(request).asset() != fundingAsset) revert InvalidAsset();
         (uint128 principal, uint128 yieldAssets) = IThreeFPushRequest(request).mintAuthorization(account);
         if (principal == 0 || principal > maxPrincipal || yieldAssets < minYield) {
             revert InvalidPushMintAuthorization();
         }
         consume(request, principal, yieldAssets);
-
-        uint256 balanceBefore = IERC20(fundingAsset).balanceOf(account);
-        if (balanceBefore < principal) revert InvalidPushMintBalance();
-        _pushMintBalanceCheck = keccak256(abi.encode(fundingAsset, balanceBefore - principal));
-    }
-
-    /// @inheritdoc IThreeFPolicy
-    function finishPushMint(address fundingAsset) public onlyAccount {
-        if (
-            _pushMintBalanceCheck == bytes32(0)
-                || _pushMintBalanceCheck != keccak256(abi.encode(fundingAsset, IERC20(fundingAsset).balanceOf(account)))
-        ) revert InvalidPushMintBalance();
-        _pushMintBalanceCheck = bytes32(0);
+        if (IERC20(fundingAsset).balanceOf(account) < principal) revert InvalidPushMintBalance();
     }
 
     /* INTERNAL FUNCTIONS */

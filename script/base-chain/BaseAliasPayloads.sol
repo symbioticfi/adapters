@@ -230,7 +230,7 @@ library BaseAliasPayloads {
         pure
         returns (bytes[] memory calls)
     {
-        calls = new bytes[](5);
+        calls = new bytes[](4);
         calls[0] = _execute(
             deployment.policy,
             abi.encodeCall(IThreeFPolicy.beginPushMint, (BaseChain.BASE_USDC, request, maxPrincipal, minYield))
@@ -238,7 +238,6 @@ library BaseAliasPayloads {
         calls[1] = _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, maxPrincipal)));
         calls[2] = _execute(request, abi.encodeCall(IThreeFPushRequest.mint, (maxPrincipal, minYield)));
         calls[3] = _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 0)));
-        calls[4] = _execute(deployment.policy, abi.encodeCall(IThreeFPolicy.finishPushMint, (BaseChain.BASE_USDC)));
     }
 
     /// @dev Returns the bound words in ascending ABI order. The third call varies its execute target.

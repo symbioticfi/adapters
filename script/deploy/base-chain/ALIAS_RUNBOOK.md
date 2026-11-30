@@ -9,13 +9,12 @@ Ethereum: mint operator -> RecipeExecutor -> MerkleAccount.manage -> Base Optimi
 Base:     MerkleAccount alias -> AccessManager.multicall
             -> execute(policy.beginPushMint) -> execute(USDC.approve)
             -> execute(request.mint) -> execute(USDC.approve(0))
-            -> execute(policy.finishPushMint)
 ```
 
 The Ethereum recipe caps the principal and binds the request and offer bounds to every use of those values in the
 batch. The Base policy authenticates the request and charges the live principal and yield authorized for the manager.
-A policy rejection stops the mint. A later failure, including a mint that fails to debit the exact principal, rolls
-back the budget charge, mint and approval in the same Base transaction.
+A policy rejection stops the mint. A later revert rolls back the budget charge, mint and approval in the same
+Base transaction.
 
 See the [Safe runbook](RUNBOOK.md) for the Safe-based deployment.
 
