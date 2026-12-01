@@ -10,10 +10,10 @@
   "fallbackDelegatecall": "120434",
   "getCapabilitiesConfigured": "10421",
   "getCapabilitiesEmpty": "8137",
-  "isValidSignatureUnapproved": "7678",
-  "manageMissingRoleRegion": "44821",
+  "isValidSignatureUnapproved": "7623",
+  "manageMissingRoleRegion": "44858",
   "receive": "25881",
-  "removeCapabilityLast": "62913",
+  "removeCapabilityLast": "62935",
   "removeCapabilityMissingRegion": "38306",
-  "removeCapabilityNonLast": "71519"
+  "removeCapabilityNonLast": "71540"
 }

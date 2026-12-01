@@ -1,10 +1,10 @@
 {
-  "createCapability": "548207",
-  "createConstructorRevert": "61841",
+  "createCapability": "542186",
+  "createConstructorRevert": "61802",
   "createDynamicArguments": "283885",
   "createEmptyRuntime": "57542",
-  "createExecutor": "1446105",
+  "createExecutor": "1431056",
   "createLargeConstructorRevert": "380105",
-  "createMalformedArguments": "61216",
+  "createMalformedArguments": "61176",
   "createSubsequentEntity": "266785"
 }

@@ -1,8 +1,8 @@
 {
-  "O03LLPositiveMinimum": "773634",
-  "alreadyFunded": "603413",
-  "executeZeroMinimumTwoSources": "702233",
-  "executeZeroMinimumWithLastCapacity": "702233",
-  "executeZeroMinimumWithoutLastCapacity": "692486",
-  "twoActiveSources": "773634"
+  "O03LLPositiveMinimum": "772316",
+  "alreadyFunded": "602417",
+  "executeZeroMinimumTwoSources": "700926",
+  "executeZeroMinimumWithLastCapacity": "700926",
+  "executeZeroMinimumWithoutLastCapacity": "691184",
+  "twoActiveSources": "772316"
 }

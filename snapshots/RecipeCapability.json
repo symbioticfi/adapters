@@ -1,12 +1,12 @@
 {
-  "executeBorrow": "176321",
-  "executeCallbackRejected": "67793",
-  "executeCheckAfterRollback": "124484",
-  "executeCheckBeforeFailure": "72404",
-  "executeChecksAndBindings": "154703",
+  "executeBorrow": "176173",
+  "executeCallbackRejected": "67876",
+  "executeCheckAfterRollback": "124394",
+  "executeCheckBeforeFailure": "72222",
+  "executeChecksAndBindings": "154324",
   "executeDirectAccountRejected": "41489",
   "executeDirectImplementationRejected": "31553",
-  "executeEmpty": "57818",
-  "executeProtocolFailureRollback": "111231",
-  "executeReadAndCheck": "84109"
+  "executeEmpty": "57855",
+  "executeProtocolFailureRollback": "111360",
+  "executeReadAndCheck": "83915"
 }
