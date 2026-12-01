@@ -111,7 +111,10 @@ Base when it runs, and reverts if the authorization is zero or above `MAX_ASSETS
 
 After a CCTP burn, wait until Circle's API returns the message with status `complete`. Query
 `https://iris-api.circle.com/v2/messages/<sourceDomain>?transactionHash=<burnTx>`; Ethereum is domain 0 and Base
-is domain 6. Then put `message` and `attestation` into `ReceiveCctpMessage.s.sol` and run it on the destination chain.
+is domain 6. Put a single message and attestation into `ReceiveCctpMessage.s.sol` and run it on the destination chain.
+For several complete attestations on the same destination, use that script's
+`runBatch(bytes[],bytes[])` entry point with parallel message and attestation arrays.
+The batch submits one transaction. Omit messages that are already delivered, since a failed receive reverts the batch.
 Anyone can relay.
 
 ## Operating notes
