@@ -106,7 +106,8 @@ recipe to obtain a quote. AUTO slippage still applies within the committed oracl
 A curator can publish a dedicated signature policy leaf and grant its role to a
 keeper. The keeper signs the exact typed data off-chain. ERC-1271 checks the
 active root, the keeper's role, the action mask and the policy's read-only
-recipe before returning the application digest as valid.
+checks, then computes the application digest with the hash plan used by
+`sign`. The account uses the read-only recipe library to evaluate the checks.
 
 Compute the leaf from the account's canonical `sign` action with zero native value:
 

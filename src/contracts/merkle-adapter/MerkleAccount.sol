@@ -2,9 +2,8 @@
 // Copyright (c) 2026 Symbiotic
 pragma solidity ^0.8.28;
 
-import {Recipes} from "./Recipes.sol";
-
 import {ActionMasker} from "./libraries/ActionMasker.sol";
+import {RecipeChecks} from "./libraries/RecipeChecks.sol";
 
 import {ICapabilitiesRegistry} from "../../interfaces/merkle-adapter/ICapabilitiesRegistry.sol";
 import {
@@ -47,7 +46,6 @@ contract MerkleAccount is
     Multicallable,
     Proxy,
     ERC721Holder,
-    Recipes,
     IMerkleAccount
 {
     using Address for address;
@@ -116,20 +114,8 @@ contract MerkleAccount is
             keccak256(abi.encode(MASKED_SIGNATURE_AUTHORIZATION_TYPEHASH, leaf, keccak256(signData)));
         _checkRole(leaf, ECDSA.recover(MessageHashUtils.toTypedDataHash(domain, authorization), witness.authorization));
 
-        bytes calldata buffer = witness.buffer;
-        uint256[] calldata inputs;
-        assembly ("memory-safe") {
-            inputs.offset := buffer.offset
-            inputs.length := div(buffer.length, 32)
-        }
-        bytes[] calldata checks = witness.checks;
-        State memory state = State({values: new uint256[](checks.length), index: 0});
-        for (; state.index < checks.length; ++state.index) {
-            (uint8 operation, bytes calldata data) = _step(checks[state.index]);
-            state.values[state.index] = _runReadOnly(witness.queries, checks, inputs, state, operation, data);
-        }
-
-        return _signingDigest(witness.domainSeparator, buffer, witness.plan);
+        RecipeChecks.check(witness.queries, witness.checks, witness.buffer);
+        return _signingDigest(witness.domainSeparator, witness.buffer, witness.plan);
     }
 
     /* VIEW FUNCTIONS */

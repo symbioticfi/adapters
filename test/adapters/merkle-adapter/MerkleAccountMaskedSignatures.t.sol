@@ -84,6 +84,27 @@ contract MerkleAccountMaskedSignaturesTest is CapabilityTestBase {
         assertEq(IMerkleAccount(account).isValidSignature(_digest(proof), _encode(proof)), INVALID);
     }
 
+    function test_UsesSameNestedHashPlanAsSign() public {
+        Proof memory proof = _quoteProof();
+        proof.plan = new IMerkleAccount.Hash[](2);
+        proof.plan[0] = IMerkleAccount.Hash({offset: 0, length: 64, destination: 0});
+        proof.plan[1] = IMerkleAccount.Hash({offset: 0, length: proof.buffer.length, destination: 0});
+        proof.dataMask = bytes.concat(proof.dataMask, new bytes(96));
+        _publish(_policy(proof), vm.addr(KEEPER_KEY));
+        bytes memory signature = _sign(proof, KEEPER_KEY);
+
+        bytes memory collapsed = abi.encodePacked(proof.buffer);
+        uint256 nestedHash = uint256(keccak256(abi.encode(keccak256("Quote"), uint256(0))));
+        _writeWord(collapsed, 0, nestedHash);
+        bytes32 digest = MessageHashUtils.toTypedDataHash(proof.domainSeparator, keccak256(collapsed));
+        assertFalse(IMerkleAccount(account).signatures(digest));
+        assertEq(IMerkleAccount(account).isValidSignature(digest, signature), IERC1271.isValidSignature.selector);
+
+        vm.prank(account);
+        IMerkleAccount(account).sign(proof.domainSeparator, proof.buffer, proof.plan);
+        assertTrue(IMerkleAccount(account).signatures(digest));
+    }
+
     function test_CannotChangeMaskedWordsAfterSigning() public {
         Proof memory proof = _quoteProof();
         _publish(_policy(proof), vm.addr(KEEPER_KEY));
