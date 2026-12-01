@@ -39,6 +39,22 @@ abstract contract Recipes is IRecipes {
         returns (uint256)
     {
         (uint8 operation, bytes calldata operationData) = _step(steps[state.index]);
+        if (operation != OP_CALL) return _runReadOnly(queries, steps, inputs, state, operation, operationData);
+        (address target, bytes memory data, uint256[] memory bindings) =
+            abi.decode(operationData, (address, bytes, uint256[]));
+        _bind(data, bindings, steps, inputs, state);
+        target.functionCall(data);
+        return 0;
+    }
+
+    function _runReadOnly(
+        bytes[] calldata queries,
+        bytes[] calldata steps,
+        uint256[] calldata inputs,
+        State memory state,
+        uint8 operation,
+        bytes calldata operationData
+    ) internal view returns (uint256) {
         if (operation == OP_READ) {
             (address target, bytes memory data, uint256[] memory bindings, uint256 offset) =
                 abi.decode(queries[abi.decode(operationData, (uint256))], (address, bytes, uint256[], uint256));
@@ -46,11 +62,6 @@ abstract contract Recipes is IRecipes {
             bytes memory result = target.functionStaticCall(data);
             if (offset + 32 > result.length) revert InvalidQuery();
             return uint256(result.load(offset));
-        } else if (operation == OP_CALL) {
-            (address target, bytes memory data, uint256[] memory bindings) =
-                abi.decode(operationData, (address, bytes, uint256[]));
-            _bind(data, bindings, steps, inputs, state);
-            target.functionCall(data);
         } else if (operation <= OP_LESS_OR_EQUAL) {
             (uint256 a, uint256 b) = abi.decode(operationData, (uint256, uint256));
             a = _value(a, steps, inputs, state);

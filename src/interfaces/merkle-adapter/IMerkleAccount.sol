@@ -8,6 +8,15 @@ import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Recei
 import {IMigratableEntity} from "@symbioticfi/core/src/interfaces/common/IMigratableEntity.sol";
 import {IMulticallable} from "@symbioticfi/core/src/interfaces/common/IMulticallable.sol";
 
+bytes4 constant MASKED_SIGNATURE_PREFIX = bytes4(keccak256("MerkleAccount.MaskedSignature.v1"));
+uint256 constant MAX_MASKED_SIGNATURE_LENGTH = 4096;
+bytes32 constant MASKED_SIGNATURE_POLICY_TYPEHASH =
+    keccak256("MaskedSignaturePolicy(bytes32 action,bytes32 checksHash)");
+bytes32 constant MASKED_SIGNATURE_AUTHORIZATION_TYPEHASH =
+    keccak256("MaskedSignatureAuthorization(bytes32 policy,bytes32 signDataHash)");
+bytes32 constant MASKED_SIGNATURE_DOMAIN_TYPEHASH =
+    keccak256("EIP712Domain(uint256 chainId,address verifyingContract)");
+
 /**
  * @title IMerkleAccount
  * @notice Interface for migratable strategy custody, Merkle authorization and execution.
@@ -115,6 +124,31 @@ interface IMerkleAccount is IMigratableEntity, IAccessControlEnumerable, IMultic
         uint256 offset;
         uint256 length;
         uint256 destination;
+    }
+
+    /**
+     * @notice Proof of an exact typed-data signature under a dedicated Merkle policy.
+     * @dev The ERC-1271 payload is MASKED_SIGNATURE_PREFIX followed by cdCompress(abi.encode(witness)).
+     * The policy is a double-hashed leaf over the masked zero-value self-call to sign and the hash of
+     * the encoded queries and checks. That leaf is the keeper's access-control role.
+     * @param domainSeparator Application EIP-712 domain separator.
+     * @param buffer Original encoded message, with complete words addressable by read-only checks.
+     * @param plan Hash steps that derive the application digest.
+     * @param dataMask Mask for the canonical sign calldata.
+     * @param queries Read-only recipe query definitions.
+     * @param checks Read-only recipe steps bound by the leaf.
+     * @param proof Merkle proof for the policy under the active root.
+     * @param authorization Keeper EIP-712 signature over the policy leaf and exact sign calldata hash.
+     */
+    struct MaskedSignature {
+        bytes32 domainSeparator;
+        bytes buffer;
+        Hash[] plan;
+        bytes dataMask;
+        bytes[] queries;
+        bytes[] checks;
+        bytes32[] proof;
+        bytes authorization;
     }
 
     /* EVENTS */
@@ -281,6 +315,14 @@ interface IMerkleAccount is IMigratableEntity, IAccessControlEnumerable, IMultic
      * @param plan Ordered hashing steps committed by the permission leaf; at least one is required.
      */
     function sign(bytes32 domainSeparator, bytes calldata buffer, Hash[] calldata plan) external;
+
+    /**
+     * @notice Returns ERC-1271 validity for a stored digest or a masked signature under the active root.
+     * @param digest Application EIP-712 digest presented by the verifier.
+     * @param signature Encoded masked signature proof when using off-chain authorization.
+     * @return ERC-1271 magic value for a valid signature, or 0xffffffff.
+     */
+    function isValidSignature(bytes32 digest, bytes calldata signature) external view override returns (bytes4);
 
     /**
      * @notice Revokes one digest as the account owner.

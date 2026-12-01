@@ -2,10 +2,19 @@
 // Copyright (c) 2026 Symbiotic
 pragma solidity ^0.8.28;
 
+import {Recipes} from "./Recipes.sol";
+
 import {ActionMasker} from "./libraries/ActionMasker.sol";
 
 import {ICapabilitiesRegistry} from "../../interfaces/merkle-adapter/ICapabilitiesRegistry.sol";
-import {IMerkleAccount} from "../../interfaces/merkle-adapter/IMerkleAccount.sol";
+import {
+    IMerkleAccount,
+    MASKED_SIGNATURE_AUTHORIZATION_TYPEHASH,
+    MASKED_SIGNATURE_DOMAIN_TYPEHASH,
+    MASKED_SIGNATURE_POLICY_TYPEHASH,
+    MASKED_SIGNATURE_PREFIX,
+    MAX_MASKED_SIGNATURE_LENGTH
+} from "../../interfaces/merkle-adapter/IMerkleAccount.sol";
 import {IMerkleAdapter} from "../../interfaces/IMerkleAdapter.sol";
 import {IRootRegistry} from "../../interfaces/merkle-adapter/IRootRegistry.sol";
 
@@ -13,6 +22,7 @@ import {
     AccessControlEnumerableUpgradeable
 } from "@openzeppelin/contracts-upgradeable/access/extensions/AccessControlEnumerableUpgradeable.sol";
 import {Address} from "@openzeppelin/contracts/utils/Address.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {ERC721Holder} from "@openzeppelin/contracts/token/ERC721/utils/ERC721Holder.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
@@ -27,6 +37,8 @@ import {IRegistry} from "@symbioticfi/core/src/interfaces/common/IRegistry.sol";
 import {MigratableEntity} from "@symbioticfi/core/src/contracts/common/MigratableEntity.sol";
 import {Multicallable} from "@symbioticfi/core/src/contracts/common/Multicallable.sol";
 
+import {LibZip} from "solady/utils/LibZip.sol";
+
 /// @title MerkleAccount
 /// @notice Migratable contract for strategy custody, Merkle permissions and capability execution.
 contract MerkleAccount is
@@ -35,6 +47,7 @@ contract MerkleAccount is
     Multicallable,
     Proxy,
     ERC721Holder,
+    Recipes,
     IMerkleAccount
 {
     using Address for address;
@@ -84,6 +97,41 @@ contract MerkleAccount is
         CAPABILITIES_REGISTRY = newCapabilitiesRegistry;
     }
 
+    /* EXTERNAL FUNCTIONS */
+
+    /// @dev Self-call boundary for rejecting malformed witnesses and failed policy checks.
+    function validateMaskedSignature(MaskedSignature calldata witness) external view returns (bytes32) {
+        if (address(this) != msg.sender) revert InvalidCaller();
+
+        bytes memory signData =
+            abi.encodeCall(IMerkleAccount.sign, (witness.domainSeparator, witness.buffer, witness.plan));
+        bytes32 action = ActionMasker.mask(address(this), 0, signData, witness.dataMask);
+        bytes32 checksHash = keccak256(abi.encode(witness.queries, witness.checks));
+        bytes32 leaf =
+            keccak256(bytes.concat(keccak256(abi.encode(MASKED_SIGNATURE_POLICY_TYPEHASH, action, checksHash))));
+        if (!MerkleProof.verifyCalldata(witness.proof, root, leaf)) revert InvalidMerkleProof();
+
+        bytes32 domain = keccak256(abi.encode(MASKED_SIGNATURE_DOMAIN_TYPEHASH, block.chainid, address(this)));
+        bytes32 authorization =
+            keccak256(abi.encode(MASKED_SIGNATURE_AUTHORIZATION_TYPEHASH, leaf, keccak256(signData)));
+        _checkRole(leaf, ECDSA.recover(MessageHashUtils.toTypedDataHash(domain, authorization), witness.authorization));
+
+        bytes calldata buffer = witness.buffer;
+        uint256[] calldata inputs;
+        assembly ("memory-safe") {
+            inputs.offset := buffer.offset
+            inputs.length := div(buffer.length, 32)
+        }
+        bytes[] calldata checks = witness.checks;
+        State memory state = State({values: new uint256[](checks.length), index: 0});
+        for (; state.index < checks.length; ++state.index) {
+            (uint8 operation, bytes calldata data) = _step(checks[state.index]);
+            state.values[state.index] = _runReadOnly(witness.queries, checks, inputs, state, operation, data);
+        }
+
+        return _signingDigest(witness.domainSeparator, buffer, witness.plan);
+    }
+
     /* VIEW FUNCTIONS */
 
     /// @inheritdoc IMerkleAccount
@@ -91,9 +139,20 @@ contract MerkleAccount is
         return _capabilities.values();
     }
 
-    /// @inheritdoc IERC1271
-    function isValidSignature(bytes32 digest, bytes calldata) public view returns (bytes4) {
-        return signatures[digest] ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
+    /// @inheritdoc IMerkleAccount
+    function isValidSignature(bytes32 digest, bytes calldata signature) public view returns (bytes4) {
+        if (signatures[digest]) return IERC1271.isValidSignature.selector;
+        if (
+            signature.length > 4 && signature.length <= MAX_MASKED_SIGNATURE_LENGTH
+                && bytes4(signature[:4]) == MASKED_SIGNATURE_PREFIX
+        ) {
+            (bool success, bytes memory result) = address(this)
+                .staticcall(bytes.concat(this.validateMaskedSignature.selector, LibZip.cdDecompress(signature[4:])));
+            if (success && result.length == 32 && abi.decode(result, (bytes32)) == digest) {
+                return IERC1271.isValidSignature.selector;
+            }
+        }
+        return bytes4(0xffffffff);
     }
 
     /* PUBLIC FUNCTIONS */
@@ -169,12 +228,21 @@ contract MerkleAccount is
     function sign(bytes32 domainSeparator, bytes calldata buffer, Hash[] calldata plan) public {
         if (address(this) != msg.sender) revert InvalidCaller();
 
-        uint256 size = buffer.length;
+        bytes32 digest = _signingDigest(domainSeparator, buffer, plan);
+        signatures[digest] = true;
+        emit Sign(digest, domainSeparator, buffer, plan);
+    }
+
+    /* INTERNAL FUNCTIONS */
+
+    function _signingDigest(bytes32 domainSeparator, bytes memory collapsed, Hash[] calldata plan)
+        internal
+        pure
+        returns (bytes32)
+    {
+        uint256 size = collapsed.length;
         uint256 planLength = plan.length;
         if (size < 32 || planLength == 0) revert InvalidHashPlan();
-
-        // The plan collapses a copy, so the event can carry the buffer it was given.
-        bytes memory collapsed = buffer;
         bytes32 structHash;
         for (uint256 i; i < planLength; ++i) {
             uint256 offset = plan[i].offset;
@@ -190,12 +258,8 @@ contract MerkleAccount is
             }
         }
 
-        bytes32 digest = MessageHashUtils.toTypedDataHash(domainSeparator, structHash);
-        signatures[digest] = true;
-        emit Sign(digest, domainSeparator, buffer, plan);
+        return MessageHashUtils.toTypedDataHash(domainSeparator, structHash);
     }
-
-    /* INTERNAL FUNCTIONS */
 
     /// @dev Unrecognized selectors delegate into installed capabilities in this account's storage.
     function _implementation() internal view override returns (address capability) {
