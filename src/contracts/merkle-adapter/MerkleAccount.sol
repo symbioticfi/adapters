@@ -3,17 +3,9 @@
 pragma solidity ^0.8.28;
 
 import {ActionMasker} from "./libraries/ActionMasker.sol";
-import {RecipeChecks} from "./libraries/RecipeChecks.sol";
 
 import {ICapabilitiesRegistry} from "../../interfaces/merkle-adapter/ICapabilitiesRegistry.sol";
-import {
-    IMerkleAccount,
-    MASKED_SIGNATURE_AUTHORIZATION_TYPEHASH,
-    MASKED_SIGNATURE_DOMAIN_TYPEHASH,
-    MASKED_SIGNATURE_POLICY_TYPEHASH,
-    MASKED_SIGNATURE_PREFIX,
-    MAX_MASKED_SIGNATURE_LENGTH
-} from "../../interfaces/merkle-adapter/IMerkleAccount.sol";
+import {IMerkleAccount} from "../../interfaces/merkle-adapter/IMerkleAccount.sol";
 import {IMerkleAdapter} from "../../interfaces/IMerkleAdapter.sol";
 import {IRootRegistry} from "../../interfaces/merkle-adapter/IRootRegistry.sol";
 
@@ -35,8 +27,6 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {IRegistry} from "@symbioticfi/core/src/interfaces/common/IRegistry.sol";
 import {MigratableEntity} from "@symbioticfi/core/src/contracts/common/MigratableEntity.sol";
 import {Multicallable} from "@symbioticfi/core/src/contracts/common/Multicallable.sol";
-
-import {LibZip} from "solady/utils/LibZip.sol";
 
 /// @title MerkleAccount
 /// @notice Migratable contract for strategy custody, Merkle permissions and capability execution.
@@ -97,25 +87,25 @@ contract MerkleAccount is
 
     /* EXTERNAL FUNCTIONS */
 
-    /// @dev Self-call boundary for rejecting malformed witnesses and failed policy checks.
-    function validateMaskedSignature(MaskedSignature calldata witness) external view returns (bytes32) {
+    /// @dev Self-call so an invalid ABI payload, proof, or hash plan returns invalid from ERC-1271.
+    function validateMaskedSignature(
+        bytes32 domainSeparator,
+        bytes calldata buffer,
+        Hash[] calldata plan,
+        bytes calldata dataMask,
+        bytes32[] calldata proof,
+        bytes calldata authorization
+    ) external view returns (bytes32) {
         if (address(this) != msg.sender) revert InvalidCaller();
+        bytes memory data = abi.encodeCall(IMerkleAccount.sign, (domainSeparator, buffer, plan));
+        bytes32 leaf = ActionMasker.mask(address(this), 0, data, dataMask);
+        if (!MerkleProof.verifyCalldata(proof, root, leaf)) revert InvalidMerkleProof();
 
-        bytes memory signData =
-            abi.encodeCall(IMerkleAccount.sign, (witness.domainSeparator, witness.buffer, witness.plan));
-        bytes32 action = ActionMasker.mask(address(this), 0, signData, witness.dataMask);
-        bytes32 checksHash = keccak256(abi.encode(witness.queries, witness.checks));
-        bytes32 leaf =
-            keccak256(bytes.concat(keccak256(abi.encode(MASKED_SIGNATURE_POLICY_TYPEHASH, action, checksHash))));
-        if (!MerkleProof.verifyCalldata(witness.proof, root, leaf)) revert InvalidMerkleProof();
-
-        bytes32 domain = keccak256(abi.encode(MASKED_SIGNATURE_DOMAIN_TYPEHASH, block.chainid, address(this)));
-        bytes32 authorization =
-            keccak256(abi.encode(MASKED_SIGNATURE_AUTHORIZATION_TYPEHASH, leaf, keccak256(signData)));
-        _checkRole(leaf, ECDSA.recover(MessageHashUtils.toTypedDataHash(domain, authorization), witness.authorization));
-
-        RecipeChecks.check(witness.queries, witness.checks, witness.buffer);
-        return _signingDigest(witness.domainSeparator, witness.buffer, witness.plan);
+        bytes32 hash = MessageHashUtils.toDataWithIntendedValidatorHash(
+            address(this), abi.encode(block.chainid, leaf, keccak256(data))
+        );
+        _checkRole(leaf, ECDSA.recoverCalldata(hash, authorization));
+        return _signingDigest(domainSeparator, buffer, plan);
     }
 
     /* VIEW FUNCTIONS */
@@ -125,15 +115,13 @@ contract MerkleAccount is
         return _capabilities.values();
     }
 
-    /// @inheritdoc IMerkleAccount
+    /// @inheritdoc IERC1271
+    /// @dev Off-chain payloads ABI-encode the arguments to validateMaskedSignature without the selector.
     function isValidSignature(bytes32 digest, bytes calldata signature) public view returns (bytes4) {
         if (signatures[digest]) return IERC1271.isValidSignature.selector;
-        if (
-            signature.length > 4 && signature.length <= MAX_MASKED_SIGNATURE_LENGTH
-                && bytes4(signature[:4]) == MASKED_SIGNATURE_PREFIX
-        ) {
-            (bool success, bytes memory result) = address(this)
-                .staticcall(bytes.concat(this.validateMaskedSignature.selector, LibZip.cdDecompress(signature[4:])));
+        if (signature.length != 0) {
+            (bool success, bytes memory result) =
+                address(this).staticcall(bytes.concat(this.validateMaskedSignature.selector, signature));
             if (success && result.length == 32 && abi.decode(result, (bytes32)) == digest) {
                 return IERC1271.isValidSignature.selector;
             }

@@ -2,10 +2,13 @@
 pragma solidity ^0.8.21;
 
 import {CapabilityTestBase} from "./CapabilityTestBase.sol";
+
+import {ActionMasker} from "src/contracts/merkle-adapter/libraries/ActionMasker.sol";
 import {MerkleAccount} from "src/contracts/merkle-adapter/MerkleAccount.sol";
 
 import {IMerkleAccount} from "src/interfaces/merkle-adapter/IMerkleAccount.sol";
 
+import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 
 import {Token} from "test/mocks/Token.sol";
@@ -96,6 +99,79 @@ contract MerkleAccountHashingTest is CapabilityTestBase {
         bytes32 digest = MessageHashUtils.toTypedDataHash(bytes32(0), keccak256(abi.encode(uint256(1), inner)));
         _manage(account, abi.encodeCall(IMerkleAccount.sign, (bytes32(0), buffer, plan)));
         assertTrue(IMerkleAccount(account).signatures(digest));
+    }
+
+    function test_ValidatesExactMaskedSignDataWithoutStoringApproval() public {
+        bytes32 domain = keccak256("test domain");
+        bytes memory buffer = abi.encode(uint256(1), uint256(2));
+        IMerkleAccount.Hash[] memory plan = new IMerkleAccount.Hash[](2);
+        plan[0] = IMerkleAccount.Hash({offset: 32, length: 32, destination: 32});
+        plan[1] = IMerkleAccount.Hash({offset: 0, length: 64, destination: 0});
+
+        bytes memory data = abi.encodeCall(IMerkleAccount.sign, (domain, buffer, plan));
+        bytes memory mask = new bytes(data.length);
+        mask[195] = 0xff; // Last byte of the second buffer word.
+        bytes32 leaf = ActionMasker.mask(account, 0, data, mask);
+        roots.setRoot(account, leaf);
+        IMerkleAccount(account).acceptRoot(leaf);
+        uint256 key = 0x111;
+        IMerkleAccount(account).grantRole(leaf, vm.addr(key));
+
+        bytes32 inner = keccak256(abi.encode(uint256(2)));
+        bytes32 digest = MessageHashUtils.toTypedDataHash(domain, keccak256(abi.encode(uint256(1), inner)));
+        bytes memory authorization = _authorize(leaf, data, key);
+        bytes32[] memory proof = new bytes32[](0);
+        bytes memory signature = abi.encode(domain, buffer, plan, mask, proof, authorization);
+        assertEq(IMerkleAccount(account).isValidSignature(digest, signature), IERC1271.isValidSignature.selector);
+        assertFalse(IMerkleAccount(account).signatures(digest));
+
+        bytes4 invalid = 0xffffffff;
+        assertEq(IMerkleAccount(account).isValidSignature(bytes32(0), signature), invalid);
+        assertEq(IMerkleAccount(account).isValidSignature(digest, new bytes(256)), invalid);
+
+        // The mask permits this field to vary, but an existing authorization binds its original value.
+        bytes memory newBuffer = abi.encode(uint256(1), uint256(3));
+        bytes32 newInner = keccak256(abi.encode(uint256(3)));
+        bytes32 newDigest = MessageHashUtils.toTypedDataHash(domain, keccak256(abi.encode(uint256(1), newInner)));
+        assertEq(
+            IMerkleAccount(account)
+                .isValidSignature(newDigest, abi.encode(domain, newBuffer, plan, mask, proof, authorization)),
+            invalid
+        );
+        authorization = _authorize(leaf, abi.encodeCall(IMerkleAccount.sign, (domain, newBuffer, plan)), key);
+        assertEq(
+            IMerkleAccount(account)
+                .isValidSignature(newDigest, abi.encode(domain, newBuffer, plan, mask, proof, authorization)),
+            IERC1271.isValidSignature.selector
+        );
+
+        bytes memory pinnedChange = abi.encode(uint256(3), uint256(2));
+        bytes32 pinnedDigest = MessageHashUtils.toTypedDataHash(domain, keccak256(abi.encode(uint256(3), inner)));
+        authorization = _authorize(leaf, abi.encodeCall(IMerkleAccount.sign, (domain, pinnedChange, plan)), key);
+        assertEq(
+            IMerkleAccount(account)
+                .isValidSignature(pinnedDigest, abi.encode(domain, pinnedChange, plan, mask, proof, authorization)),
+            invalid
+        );
+
+        uint256 chainId = block.chainid;
+        vm.chainId(chainId + 1);
+        assertEq(IMerkleAccount(account).isValidSignature(digest, signature), invalid);
+        vm.chainId(chainId);
+
+        IMerkleAccount(account).revokeRole(leaf, vm.addr(key));
+        assertEq(IMerkleAccount(account).isValidSignature(digest, signature), invalid);
+
+        _manage(account, data);
+        assertTrue(IMerkleAccount(account).signatures(digest));
+        assertEq(IMerkleAccount(account).isValidSignature(digest, ""), IERC1271.isValidSignature.selector);
+    }
+
+    function _authorize(bytes32 leaf, bytes memory data, uint256 key) internal view returns (bytes memory) {
+        bytes32 hash =
+            MessageHashUtils.toDataWithIntendedValidatorHash(account, abi.encode(block.chainid, leaf, keccak256(data)));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, hash);
+        return abi.encodePacked(r, s, v);
     }
 
     /// forge-config: default.isolate = true

@@ -100,39 +100,3 @@ CoW automation preserves the committed `appData` hash, including zero, and uses 
 orderbook's hash-only quote/order form. It caps its default lifetime by this
 recipe's clock and `maxDuration`; it never expands the sign mask or changes the
 recipe to obtain a quote. AUTO slippage still applies within the committed oracle floor.
-
-## Off-chain masked signatures
-
-A curator can publish a dedicated signature policy leaf and grant its role to a
-keeper. The keeper signs the exact typed data off-chain. ERC-1271 checks the
-active root, the keeper's role, the action mask and the policy's read-only
-checks, then computes the application digest with the hash plan used by
-`sign`. The account uses the read-only recipe library to evaluate the checks.
-
-Compute the leaf from the account's canonical `sign` action with zero native value:
-
-```text
-action = ActionMasker.mask(account, 0, signData, dataMask)
-checksHash = keccak256(abi.encode(queries, checks))
-leaf = keccak256(keccak256(abi.encode(policyTypeHash, action, checksHash)))
-policyTypeHash = keccak256("MaskedSignaturePolicy(bytes32 action,bytes32 checksHash)")
-```
-
-Pin the application domain, type hashes, account, fixed fields and hash plan in
-the mask. Recipe input indices address complete 32-byte words in the original
-sign buffer, starting at zero. Add comparisons and static reads for variable
-fields that require bounds or live policy checks. Fund the applicable allowance
-and position separately from signature validation.
-
-The keeper uses the EIP-712 domain `EIP712Domain(uint256 chainId,address
-verifyingContract)` with the account as verifying contract. The signed structure
-is `MaskedSignatureAuthorization(bytes32 policy,bytes32 signDataHash)` with
-`policy = leaf` and `signDataHash = keccak256(signData)`. Wrap the resulting
-65-byte signature, mask, current Merkle proof and read-only program in
-`IMerkleAccount.MaskedSignature`. The ERC-1271 payload is the first four bytes of
-`keccak256("MerkleAccount.MaskedSignature.v1")` followed by Solady calldata
-compression of `abi.encode(witness)`. The complete payload can be at most 4096
-bytes.
-
-Revoke the keeper's leaf role or remove the policy leaf to invalidate its
-outstanding off-chain signatures. `revokeSignature` deletes a stored approval.
