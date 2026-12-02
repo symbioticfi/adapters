@@ -33,11 +33,6 @@ contract SepoliaCctpTest is Test, SepoliaCctpScript {
 
     bytes32 private constant _PORTAL_DEPOSIT = keccak256("TransactionDeposited(address,address,uint256,bytes)");
 
-    struct CuratorCall {
-        bytes data;
-        address target;
-    }
-
     function test_RoundTripUsesCircleWireFormatAndRejectsReplays() public {
         address owner = makeAddr("owner");
         (address attester, uint256 attesterKey) = makeAddrAndKey("attester");
@@ -141,10 +136,7 @@ contract SepoliaCctpTest is Test, SepoliaCctpScript {
         ICctpTestRoute(eth.transmitter).enableAttester(attester);
         CctpTestToken(SEPOLIA_SETTLEMENT_TOKEN).mint(account, 1e6);
         vm.recordLogs();
-        CuratorCall[] memory outbound = abi.decode(vm.parseJson(fixture, ".outbound"), (CuratorCall[]));
-        for (uint256 i; i < outbound.length; ++i) {
-            _curatorCall(outbound[i].target, outbound[i].data, account);
-        }
+        _curatorCalls(fixture, ".outbound", account);
         bytes memory toBase = _recordedMessage(eth, bytes32(uint256(3)));
         assertEq(ERC20(SEPOLIA_SETTLEMENT_TOKEN).allowance(account, eth.messenger), 0);
 
@@ -154,10 +146,7 @@ contract SepoliaCctpTest is Test, SepoliaCctpScript {
 
         vm.selectFork(ethFork);
         vm.recordLogs();
-        CuratorCall[] memory inbound = abi.decode(vm.parseJson(fixture, ".inbound"), (CuratorCall[]));
-        for (uint256 i; i < inbound.length; ++i) {
-            _curatorCall(inbound[i].target, inbound[i].data, account);
-        }
+        _curatorCalls(fixture, ".inbound", account);
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
         vm.selectFork(baseFork);
@@ -177,7 +166,7 @@ contract SepoliaCctpTest is Test, SepoliaCctpScript {
                 ++deposits;
             }
         }
-        assertEq(deposits, inbound.length);
+        assertEq(deposits, 3);
         assertEq(ERC20(BASE_SEPOLIA_SETTLEMENT_TOKEN).allowance(manager, base.messenger), 0);
         assertEq(ERC20(BASE_SEPOLIA_SETTLEMENT_TOKEN).balanceOf(manager), 0);
         bytes memory toEthereum = _recordedMessage(base, bytes32(uint256(4)));
@@ -185,6 +174,17 @@ contract SepoliaCctpTest is Test, SepoliaCctpScript {
         vm.selectFork(ethFork);
         _receive(eth, toEthereum, key);
         assertEq(ERC20(SEPOLIA_SETTLEMENT_TOKEN).balanceOf(account), 1e6);
+    }
+
+    function _curatorCalls(string memory fixture, string memory route, address account) internal {
+        for (uint256 i; i < 3; ++i) {
+            string memory entry = string.concat(route, "[", vm.toString(i), "]");
+            _curatorCall(
+                vm.parseJsonAddress(fixture, string.concat(entry, ".target")),
+                vm.parseJsonBytes(fixture, string.concat(entry, ".data")),
+                account
+            );
+        }
     }
 
     function _curatorCall(address target, bytes memory data, address sender) internal {
