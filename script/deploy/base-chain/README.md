@@ -20,6 +20,10 @@ which has no fee.
 
 ## Contracts
 
+The [3F deployment addresses](three-f-deployments.json) cover [Base](https://docs.3f.xyz/protocol/deployments/?chain=base)
+and [Base Sepolia](https://docs.3f.xyz/protocol/deployments/?chain=base-sepolia). Base Sepolia's 3F deployment settles
+in mock USDC. The Safe and AccessManager scripts here use the Ethereum–Base mainnet CCTP route with native USDC.
+
 | Base contract                  | Notes                                                                        |
 | ------------------------------ | ---------------------------------------------------------------------------- |
 | Safe v1.4.1 (`SafeL2`)         | Owner: the MerkleAccount alias only. Modules: the alias and the Safe itself. |
