@@ -106,7 +106,8 @@ executors are selected separately when those instances are created.
    per-account actions, so the infrastructure script does not preconfigure them.
 3. Link the shared `workflowRegistry` contract to the CRE organization using
    its issued ownership proof. Prepare the WASM and per-adapter configuration in
-   `merkle-adapter-nav`. The workflow owner is the wrapper registry; the workflow
+   [merkle-nav](https://github.com/symbioticfi/merkle-nav/blob/master/docs/workflow-commands.md).
+   The workflow owner is the wrapper registry; the workflow
    name is the lowercase oracle address. The workflow-registry owner proposes the exact issued
    workflow ID/parameters and the oracle owner accepts them. Do not register the
    workflow under the deployer EOA or fabricate an ownership proof.
