@@ -230,11 +230,8 @@ does not consume CRE secrets. CLI artifact uploads use CRE organization
 authentication and do not need an off-chain request authorization method on this
 wrapper.
 
-Prepare the reviewed artifacts and unsigned registration transaction:
-
-```sh
-cre workflow deploy nav --target production-settings --unsigned
-```
+Prepare the reviewed artifacts and unsigned registration transaction from a
+reviewed [merkle-nav commit](https://github.com/symbioticfi/merkle-nav/blob/master/docs/workflow-commands.md#prepare).
 
 Decode the Chainlink `upsertWorkflow` payload and use its ID, tag, DON family, URLs
 and attributes in the proposal. Check the target registry, workflow owner,

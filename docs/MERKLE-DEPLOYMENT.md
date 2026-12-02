@@ -96,7 +96,7 @@ the adapter approves the vault. No protocol allowance or signed order is created
    implicitly hold operational roles. The limits operator can change the movement
    limits; accepted reports do not expire by elapsed time.
 3. Link the deployed `CREWorkflowRegistry` once as the CRE workflow owner, then prepare
-   the exact NAV artifacts with `cre workflow deploy nav --target production-settings --unsigned`.
+   the exact NAV artifacts from a reviewed [merkle-nav commit](https://github.com/symbioticfi/merkle-nav/blob/master/docs/workflow-commands.md#prepare).
    Use the Oracle address as the lowercase workflow name and include the selected
    tag in the proposal (`default` for the initial deployment scripts).
    Chainlink allows one active link per owner; a failed link can be retried, and after
