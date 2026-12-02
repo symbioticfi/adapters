@@ -25,25 +25,23 @@ contract BuildBaseAliasLeavesScript is BaseAliasActionBase {
         string memory path = vm.envString("BASE_ALIAS_LEAVES");
         if (vm.exists(path)) revert LeavesAlreadyExist();
         BaseAliasPayloads.Deployment memory deployment = _deployment(vm.envString("BASE_ALIAS_MANIFEST"));
-        string[8] memory names = [
+        string[7] memory names = [
             "approveBridge",
             "bridgeToBaseManager",
             "setMaxAssetsPerDuration",
             "setMinYieldPerRequest",
             "mintThreeF",
             "redeemThreeF",
-            "bridgeToEthereum",
-            "claimAndBridge"
+            "bridgeToEthereum"
         ];
-        IMerkleAccount.Action[8] memory actions = [
+        IMerkleAccount.Action[7] memory actions = [
             BaseAliasPayloads.approveBridge(0),
             BaseAliasPayloads.bridgeToBase(deployment, 0),
             BaseAliasPayloads.setMaxAssetsPerDuration(deployment, address(0), 0, 0),
             BaseAliasPayloads.setMinYieldPerRequest(deployment, address(0), 0),
             BaseAliasPayloads.mintThreeF(deployment, address(0), 0, 0),
             BaseAliasPayloads.redeemThreeF(deployment, address(0)),
-            BaseAliasPayloads.bridgeToEthereum(deployment, 0),
-            BaseAliasPayloads.claimAndBridge(deployment, address(0))
+            BaseAliasPayloads.bridgeToEthereum(deployment, 0)
         ];
         leaves = new bytes32[](names.length);
         string[] memory entries = new string[](names.length);

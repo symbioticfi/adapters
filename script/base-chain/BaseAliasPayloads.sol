@@ -2,12 +2,10 @@
 pragma solidity ^0.8.12;
 
 import {BaseChain} from "./BaseChain.sol";
-import {BaseSafePayloads} from "./BaseSafePayloads.sol";
 import {ExecutingRecipe} from "../recipes/ExecutingRecipe.sol";
 import {ActionMasker} from "src/contracts/merkle-adapter/libraries/ActionMasker.sol";
 
 import {IThreeFPushRequest} from "src/interfaces/3f-adapter/IThreeFPushRequest.sol";
-import {IThreeFBaseManager} from "src/interfaces/3f-adapter/IThreeFBaseManager.sol";
 import {IThreeFVaultController} from "src/interfaces/3f-adapter/IThreeFVaultController.sol";
 import {IMerkleAccount} from "src/interfaces/merkle-adapter/IMerkleAccount.sol";
 import {OP_LESS_OR_EQUAL} from "src/interfaces/merkle-adapter/IRecipes.sol";
@@ -49,8 +47,9 @@ library BaseAliasPayloads {
     }
 
     /// @notice Builds the Ethereum approval used before the CCTP burn.
-    function approveBridge(uint256 amount) internal pure returns (IMerkleAccount.Action memory) {
-        return BaseSafePayloads.approveBridge(amount);
+    function approveBridge(uint256 amount) internal pure returns (IMerkleAccount.Action memory action) {
+        action = _action(BaseChain.ETHEREUM_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, amount)));
+        _free(action.dataMask, 36, 32);
     }
 
     /// @notice Burns Ethereum USDC with the Base AccessManager as the CCTP recipient.
@@ -191,17 +190,6 @@ library BaseAliasPayloads {
         _free(action.dataMask, PORTAL_DATA_OFFSET + 4, 32);
     }
 
-    /// @notice Builds one Base deposit redeeming the manager's position and bridging its USDC proceeds.
-    /// @dev The manager verifies the request and fixes the recipient, owner, and amount bridged.
-    function claimAndBridge(Deployment memory deployment, address request)
-        internal
-        pure
-        returns (IMerkleAccount.Action memory action)
-    {
-        action = _deposit(deployment, abi.encodeCall(IThreeFBaseManager.claimAndBridge, (request)));
-        _free(action.dataMask, PORTAL_DATA_OFFSET + 4, 32);
-    }
-
     /// @notice Builds one Base deposit approving, burning and clearing the CCTP allowance atomically.
     function bridgeToEthereum(Deployment memory deployment, uint256 amount)
         internal
@@ -242,10 +230,7 @@ library BaseAliasPayloads {
         returns (bytes[] memory calls)
     {
         calls = new bytes[](4);
-        calls[0] = _execute(
-            deployment.policy,
-            abi.encodeCall(IThreeFPolicy.beginPushMint, (BaseChain.BASE_USDC, request, maxPrincipal, minYield))
-        );
+        calls[0] = _execute(deployment.policy, abi.encodeCall(IThreeFPolicy.consume, (request, maxPrincipal, minYield)));
         calls[1] = _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, maxPrincipal)));
         calls[2] = _execute(request, abi.encodeCall(IThreeFPushRequest.mint, (maxPrincipal, minYield)));
         calls[3] = _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 0)));
@@ -257,9 +242,9 @@ library BaseAliasPayloads {
         uint256 approve = _executeAt(calls, 1) + EXECUTE_DATA_OFFSET;
         uint256 mint = _executeAt(calls, 2);
         return [
+            check + 4,
             check + 36,
             check + 68,
-            check + 100,
             approve + 4,
             approve + 36,
             mint + 4,

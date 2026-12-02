@@ -37,16 +37,6 @@ interface IThreeFPolicy is IMigratableEntity, IMulticallable {
     error InvalidCaller();
 
     /**
-     * @notice Raised when the current push authorization is missing or outside the mint bounds.
-     */
-    error InvalidPushMintAuthorization();
-
-    /**
-     * @notice Raised when the account does not hold the authorized principal.
-     */
-    error InvalidPushMintBalance();
-
-    /**
      * @notice Raised when a request is not registered by the trusted request factory.
      */
     error InvalidRequest();
@@ -174,10 +164,4 @@ interface IThreeFPolicy is IMigratableEntity, IMulticallable {
      * @param yieldAssets Yield in funding-token base units.
      */
     function consume(address request, uint256 assets, uint256 yieldAssets) external;
-
-    /**
-     * @notice Validates and charges the account's live push authorization before its approval and mint.
-     * @dev Include this call, the mint, and the allowance changes in one atomic execution.
-     */
-    function beginPushMint(address fundingAsset, address request, uint128 maxPrincipal, uint128 minYield) external;
 }

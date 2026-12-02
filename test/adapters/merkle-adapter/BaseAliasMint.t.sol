@@ -156,16 +156,17 @@ contract BaseAliasMintTest is Test {
         _assertUnspent(20e6);
     }
 
-    function test_MintUsesManagerAndChargesLivePrincipal() public {
-        _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 12e6, 900_000));
+    function test_MintUsesManagerAndChargesCommittedPrincipal() public {
+        ThreeFRequestMock(_request).authorizeMinting(_deployment.manager, 10e6, 1_200_000);
+        _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 12e6, 1_200_000));
 
         assertEq(ThreeFRequestMock(_request).mintCaller(), _deployment.manager);
         (uint256 pt, uint256 yt) = ThreeFRequestMock(_request).balancesOf(_deployment.manager);
         assertEq(pt, 10e6);
-        assertEq(yt, 1e6);
+        assertEq(yt, 1_200_000);
         assertEq(IERC20(BaseChain.BASE_USDC).balanceOf(_deployment.manager), 90e6);
         assertEq(IERC20(BaseChain.BASE_USDC).allowance(_deployment.manager, _request), 0);
-        assertEq(IThreeFPolicy(_deployment.policy).remainingAssets(BaseChain.BASE_USDC, UNDERLYING), 10e6);
+        assertEq(IThreeFPolicy(_deployment.policy).remainingAssets(BaseChain.BASE_USDC, UNDERLYING), 8e6);
     }
 
     function test_MintFailureRollsBackPolicyAndAllowance() public {
@@ -178,20 +179,17 @@ contract BaseAliasMintTest is Test {
         assertEq(yieldAssets, 1e6);
     }
 
-    function test_MintChecksCallerBoundsAndRevokedAuthorization() public {
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintAuthorization.selector);
+    function test_MintChecksCallerBounds() public {
+        vm.expectRevert(ThreeFRequestMock.SlippageExceeded.selector);
         _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 9e6, 1e6));
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintAuthorization.selector);
+        vm.expectRevert(ThreeFRequestMock.SlippageExceeded.selector);
         _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 10e6, 1e6 + 1));
-        ThreeFRequestMock(_request).authorizeMinting(_deployment.manager, 0, 0);
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintAuthorization.selector);
-        _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 10e6, 0));
         _assertUnspent(20e6);
     }
 
     function test_MintRejectsWrongFundingAsset() public {
         address otherRequest = address(new ThreeFRequestMock(address(new Token("Other token")), "request-2"));
-        vm.expectRevert(IThreeFPolicy.InvalidAsset.selector);
+        vm.expectRevert(IThreeFPolicy.InvalidRequest.selector);
         _deliver(BaseAliasPayloads.mintThreeF(_deployment, otherRequest, 10e6, 1e6));
     }
 
@@ -203,7 +201,7 @@ contract BaseAliasMintTest is Test {
                 IAccessManager.AccessManagerUnauthorizedCall.selector,
                 address(this),
                 _deployment.policy,
-                IThreeFPolicy.beginPushMint.selector
+                IThreeFPolicy.consume.selector
             )
         );
         AccessManager(_deployment.manager).multicall(batch);
@@ -212,7 +210,7 @@ contract BaseAliasMintTest is Test {
 
     function test_InsufficientFundingRollsBackCharge() public {
         deal(BaseChain.BASE_USDC, _deployment.manager, 9e6);
-        vm.expectRevert(IThreeFPolicy.InvalidPushMintBalance.selector);
+        vm.expectRevert();
         _deliver(BaseAliasPayloads.mintThreeF(_deployment, _request, 10e6, 1e6));
         assertEq(IThreeFPolicy(_deployment.policy).remainingAssets(BaseChain.BASE_USDC, UNDERLYING), 20e6);
     }

@@ -106,32 +106,10 @@ contract BaseAliasPayloadsTest is Test {
         address request = address(0x3F);
         bytes[] memory calls = _batch(BaseAliasPayloads.mintThreeF(_deployment, request, 10e6, 1e6));
         assertEq(calls.length, 4);
-        _assertExecute(
-            calls[0],
-            _deployment.policy,
-            abi.encodeCall(IThreeFPolicy.beginPushMint, (BaseChain.BASE_USDC, request, 10e6, 1e6))
-        );
+        _assertExecute(calls[0], _deployment.policy, abi.encodeCall(IThreeFPolicy.consume, (request, 10e6, 1e6)));
         _assertExecute(calls[1], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 10e6)));
         _assertExecute(calls[2], request, abi.encodeCall(IThreeFPushRequest.mint, (10e6, 1e6)));
         _assertExecute(calls[3], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 0)));
-    }
-
-    function test_ClaimDispatchesOneClaimAndBridgeCall() public view {
-        address request = address(0x3F);
-        IMerkleAccount.Action memory action = BaseAliasPayloads.claimAndBridge(_deployment, request);
-        assertEq(
-            action.data,
-            abi.encodeCall(
-                IOptimismPortal.depositTransaction,
-                (
-                    _deployment.manager,
-                    0,
-                    BaseChain.PORTAL_GAS_LIMIT,
-                    false,
-                    abi.encodeWithSignature("claimAndBridge(address)", request)
-                )
-            )
-        );
     }
 
     function test_BridgeRoutesFundsBetweenTheMerkleAccountAndManager() public view {
