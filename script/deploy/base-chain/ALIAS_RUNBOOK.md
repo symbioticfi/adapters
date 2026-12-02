@@ -18,9 +18,16 @@ Base transaction. The solver checks the current Base mint authorization before i
 
 ## Deploy and configure
 
-Use **Allowed Actions → 3F (Base) → Create Base 3F contracts** in Curator to queue a deterministic deployment.
-The strategy's Base alias administers the manager, and the manager owns both the policy and its factory.
-Curator fills the two addresses after checking the Base deployment.
+Use **Allowed Actions → 3F (Base) → Create Base 3F contracts** in Curator to deploy the deterministic manager,
+its factory and the first policy. Curator prompts the wallet to switch to Base and asks for confirmation of a
+transaction sent directly on Base. The strategy's Base alias administers the manager, which owns the factory and
+its policies. After deployment, **Create Base 3F policy** creates a fresh policy through the existing factory.
+Curator fills both addresses from the confirmed Base transaction.
+
+The manager deploys through Base's CreateX using `deployCreate2`, the public salt `bytes32(uint256(1) << 88)`,
+and the pinned AccessManager creation code with the strategy's Base alias as its constructor argument.
+Any caller can deploy that manager. The same data produces one address, and a repeat deployment through
+CreateX reverts. Curator and the CLI reuse the manager when another caller deploys it first.
 
 ### CLI
 

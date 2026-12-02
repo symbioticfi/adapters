@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
+import {BaseAccessManagerDeployment} from "../../base-chain/BaseAccessManagerDeployment.sol";
 import {BaseChain} from "../../base-chain/BaseChain.sol";
 import {ThreeFPolicy} from "src/contracts/merkle-adapter/capabilities/policies/ThreeFPolicy.sol";
 
@@ -99,7 +100,7 @@ contract DeployBaseAliasPolicyScript is Script {
      * @dev The deployer owns the factory only while it whitelists the implementation and creates the policy.
      */
     function _deploy(Config memory config, address deployer) internal returns (Deployment memory deployed) {
-        deployed.manager = address(new AccessManager(BaseChain.l2Alias(config.ethereumAccount)));
+        deployed.manager = BaseAccessManagerDeployment.getOrCreate(config.ethereumAccount);
         deployed.policyFactory = address(new MigratablesFactory(deployer));
         deployed.policyImplementation = address(
             new ThreeFPolicy(deployed.policyFactory, BaseChain.THREE_F_REQUESTS_FACTORY, BaseChain.THREE_F_FACILITY)
