@@ -6,14 +6,14 @@ import {Oracle} from "../Oracle.sol";
 
 import {IMellowOracle} from "../../../../../interfaces/ll-adapter/mellow/IMellowOracle.sol";
 
-/// @title ProUSDNeutrOracle
-/// @notice Quotes one Ethereum proUSDneutr share in USDC with 1e18 precision.
-contract ProUSDNeutrOracle is Oracle {
+/// @title ProETHOracle
+/// @notice Quotes one Ethereum ProETH share in wstETH with 1e18 precision.
+contract ProETHOracle is Oracle {
     /* CONSTANTS */
 
-    address public constant TOKEN = 0x83F3AE1981CFC707A92f6Be9f165313abf773841;
-    address public constant ASSET = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address public constant ISSUER_ORACLE = 0x92D1acB373F0B1C60d44C866fBed1e1E3B199787;
+    address public constant TOKEN = 0x14d032b818a24F7D64DeB9287159bC063f07Ec7d;
+    address public constant ASSET = 0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0;
+    address public constant ISSUER_ORACLE = 0x3D2373E0BcA7cDC742C9889F81083fB76545CED6;
 
     /* IMMUTABLES */
 
@@ -41,7 +41,7 @@ contract ProUSDNeutrOracle is Oracle {
         }
 
         // Mellow uses assets = shares * 1e18 / priceD18 in raw units.
-        // Apply 18 share decimals, 6 USDC decimals and 18 output decimals before rounding.
-        return 1e48 / uint256(report.priceD18);
+        // Shares and wstETH both have 18 decimals.
+        return 1e36 / uint256(report.priceD18);
     }
 }

@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Symbiotic
 pragma solidity ^0.8.28;
 
-import {
-    ProUSDNeutrOracle
-} from "../../../../../src/contracts/merkle-adapter/connectors/oracles/tokens/ProUSDNeutrOracle.sol";
+import {ProETHOracle} from "../../../../../src/contracts/merkle-adapter/connectors/oracles/tokens/ProETHOracle.sol";
 import {IOracle} from "../../../../../src/interfaces/ll-adapter/IOracle.sol";
 import {IMellowOracle} from "../../../../../src/interfaces/ll-adapter/mellow/IMellowOracle.sol";
 
@@ -21,31 +19,31 @@ interface IMellowVaultBinding {
     function shareManager() external view returns (address);
 }
 
-contract ProUSDNeutrOracleTest is Test {
-    ProUSDNeutrOracle private _oracle;
+contract ProETHOracleTest is Test {
+    ProETHOracle private _oracle;
 
     function setUp() public {
-        _oracle = new ProUSDNeutrOracle(0.5e18, 2e18, 30 hours);
+        _oracle = new ProETHOracle(0.5e18, 2e18, 36 hours);
     }
 
     function testInvertsAndScalesRawSharePriceAtFreshnessBoundary() public {
-        vm.warp(31 hours);
-        _mockReport(8e29, 1 hours, false);
+        vm.warp(37 hours);
+        _mockReport(8e17, 1 hours, false);
         assertEq(_oracle.getPrice(), 1.25e18);
 
-        _mockReport(999_696_970_000_000_000_000_000_000_000, 1 hours, false);
+        _mockReport(999_696_970_000_000_000, 1 hours, false);
         assertEq(_oracle.getPrice(), 1_000_303_121_855_015_725);
     }
 
     function testRejectsSuspiciousMissingStaleFutureAndOutOfBoundsReports() public {
-        vm.warp(31 hours);
-        _expectInvalid(1e30, 31 hours, true);
-        _expectInvalid(1e30, 1 hours - 1, false);
-        _expectInvalid(1e30, 0, false);
-        _expectInvalid(1e30, 31 hours + 1, false);
-        _expectInvalid(0, 31 hours, false);
-        _expectInvalid(4e29, 31 hours, false);
-        _expectInvalid(4e30, 31 hours, false);
+        vm.warp(37 hours);
+        _expectInvalid(1e18, 37 hours, true);
+        _expectInvalid(1e18, 1 hours - 1, false);
+        _expectInvalid(1e18, 0, false);
+        _expectInvalid(1e18, 37 hours + 1, false);
+        _expectInvalid(0, 37 hours, false);
+        _expectInvalid(4e17, 37 hours, false);
+        _expectInvalid(4e18, 37 hours, false);
     }
 
     function _mockReport(uint224 priceD18, uint32 timestamp, bool isSuspicious) private {
@@ -65,24 +63,22 @@ contract ProUSDNeutrOracleTest is Test {
     }
 }
 
-contract ProUSDNeutrOracleMainnetTest is Test {
-    function testMainnetUSDCBindingAndReport() public {
+contract ProETHOracleMainnetTest is Test {
+    function testMainnetWstETHBindingRejectsSuspiciousReport() public {
         string memory rpc = vm.envOr("ETH_RPC_URL", string(""));
         vm.skip(bytes(rpc).length == 0);
-        vm.createSelectFork(rpc, 26_341_397);
-        ProUSDNeutrOracle oracle = new ProUSDNeutrOracle(0.5e18, 2e18, 30 hours);
+        vm.createSelectFork(rpc, 26_545_325);
+        ProETHOracle oracle = new ProETHOracle(0.5e18, 2e18, 36 hours);
 
-        address vault = 0x305800DaADe579c33712674b139264E0c0a3e16D;
-        address queue = 0xf56Ab6dbaFe193f505837C4Ba3e9ec605498Db64;
+        address vault = 0xa08e7B3F434b1b7B6c6F4e1569d26e29079ddb8B;
+        address queue = 0x0A5c217C91A2DBF4600bB924333A33cD90A27eE4;
         assertEq(IMellowRedeemQueueBinding(queue).vault(), vault);
         assertEq(IMellowRedeemQueueBinding(queue).asset(), oracle.ASSET());
         assertEq(IMellowVaultBinding(vault).oracle(), oracle.ISSUER_ORACLE());
         assertEq(IMellowVaultBinding(vault).shareManager(), oracle.TOKEN());
-        assertEq(IERC20Metadata(oracle.ASSET()).decimals(), 6);
+        assertEq(IERC20Metadata(oracle.ASSET()).decimals(), 18);
         assertEq(IERC20Metadata(oracle.TOKEN()).decimals(), 18);
-        assertEq(oracle.getPrice(), 1e18);
-
-        vm.warp(block.timestamp + 30 hours + 1);
+        assertTrue(IMellowOracle(oracle.ISSUER_ORACLE()).getReport(oracle.ASSET()).isSuspicious);
         vm.expectRevert(IOracle.InvalidPrice.selector);
         oracle.getPrice();
     }
