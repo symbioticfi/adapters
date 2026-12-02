@@ -18,6 +18,12 @@ Base transaction. The solver checks the current Base mint authorization before i
 
 ## Deploy and configure
 
+Use **Allowed Actions → 3F (Base) → Create Base 3F contracts** in Curator to queue a deterministic deployment.
+The strategy's Base alias administers the manager, and the manager owns both the policy and its factory.
+Curator fills the two addresses after checking the Base deployment.
+
+### CLI
+
 1. Set `BASE_ALIAS_MANIFEST=deployments/base-alias.json`, `BASE_ETHEREUM_ACCOUNT` to the Ethereum MerkleAccount, and
    `BASE_FACTORIES_OWNER` to the policy factory owner. Run `DeployBaseAliasPolicy.s.sol` against `BASE_RPC_URL`.
    Add `--broadcast` to deploy and write the manifest.
@@ -46,7 +52,8 @@ retiring its leaves. Install the new proofs and revoke the old mint and approval
 | `setMinYieldPerRequest`   | Base        | Set the policy's minimum yield ratio, scaled by `1e8`.           | Underlying, minimum                       | Curator                 |
 | `mintThreeF`              | Base        | Charge the policy and mint the manager's live authorization.     | Request, maximum principal, minimum yield | Ethereum RecipeExecutor |
 | `redeemThreeF`            | Base        | Redeem the manager's entire position in a verified request.      | Request                                   | Funding operator        |
-| `bridgeToEthereum`        | Base        | Approve, burn through CCTP to the MerkleAccount, clear approval. | Approval amount, burn amount              | Funding operator        |
+| `approveBaseBridge`       | Base        | Approve the CCTP TokenMessenger for Base USDC.                   | Amount                                    | Funding operator        |
+| `bridgeToEthereum`        | Base        | Burn Base USDC through CCTP to the Ethereum MerkleAccount.        | Amount                                    | Funding operator        |
 
 The portal leaves pin the manager, zero ETH value, 1,000,000 L2 gas, and the fixed parts of each call. Keep the alias
 as the only manager admin. Operational permissions are the Ethereum Merkle leaves above.
@@ -79,11 +86,11 @@ Base AccessManager before funding it.
    manager. Confirm the 3F offer reaches `SUCCEEDED`.
 7. After repayment, verify the request against Base's 3F RequestFactory and check its `canWithdraw()`. Run
    `RedeemThreeFFromAlias` and check that `balancesOf(manager)` returns zero PT and YT.
-8. The Curator claim recipe queues the existing `redeemThreeF` and `bridgeToEthereum` leaves. The executor
-   simulates redemption on Base and passes its quoted proceeds as the single amount bound to approval and burn
-   on Ethereum. These deposits execute as separate Base transactions. A failed or changed redemption can leave
-   the quoted bridge amount higher than the proceeds actually received. Relay a successful burn on Ethereum with
-   `ReceiveCctpMessage`.
+8. The Curator claim recipe queues `redeemThreeF`, `approveBaseBridge`, `bridgeToEthereum`, and
+   `approveBaseBridge` with zero to clear the allowance. The executor simulates redemption on Base and passes
+   the quote as the shared approval and burn amount. These deposits execute as separate Base transactions.
+   A failed or smaller redemption can cause the queued bridge to use idle USDC. Relay a successful burn on
+   Ethereum with `ReceiveCctpMessage`.
 9. To return unused USDC, run `BridgeUsdcFromBaseAlias` and relay the Circle attestation on Ethereum with
    `ReceiveCctpMessage`.
 

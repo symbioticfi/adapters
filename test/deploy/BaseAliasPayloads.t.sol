@@ -81,7 +81,7 @@ contract BaseAliasPayloadsTest is Test {
 
     function test_LeavesAreDistinctAndPinEveryOtherByte() public view {
         IMerkleAccount.Action[] memory actions = _actions(address(0), address(0), 0, 0, 0, 0);
-        uint256[7] memory expectedFree = [uint256(32), 32, 96, 64, 288, 32, 64];
+        uint256[8] memory expectedFree = [uint256(32), 32, 96, 64, 288, 32, 32, 32];
         for (uint256 i; i < actions.length; ++i) {
             IMerkleAccount.Action memory action = actions[i];
             bytes32 leaf = BaseAliasPayloads.leaf(action);
@@ -131,11 +131,14 @@ contract BaseAliasPayloadsTest is Test {
             )
         );
 
-        bytes[] memory calls = _batch(BaseAliasPayloads.bridgeToEthereum(_deployment, 30e6));
-        assertEq(calls.length, 3);
-        _assertExecute(calls[0], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, 30e6)));
+        IMerkleAccount.Action memory approval = BaseAliasPayloads.approveBaseBridge(_deployment, 30e6);
+        IMerkleAccount.Action memory clearApproval = BaseAliasPayloads.approveBaseBridge(_deployment, 0);
+        assertEq(BaseAliasPayloads.leaf(approval), BaseAliasPayloads.leaf(clearApproval));
         _assertExecute(
-            calls[1],
+            _payload(approval), BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, 30e6))
+        );
+        _assertExecute(
+            _payload(BaseAliasPayloads.bridgeToEthereum(_deployment, 30e6)),
             BaseChain.TOKEN_MESSENGER,
             abi.encodeCall(
                 ITokenMessengerV2.depositForBurn,
@@ -150,7 +153,9 @@ contract BaseAliasPayloadsTest is Test {
                 )
             )
         );
-        _assertExecute(calls[2], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, 0)));
+        _assertExecute(
+            _payload(clearApproval), BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, 0))
+        );
     }
 
     function test_ActionScriptsAttachProofsFromFile() public {
@@ -186,7 +191,7 @@ contract BaseAliasPayloadsTest is Test {
         assertEq(AliasAccountRecorder(_deployment.ethereumAccount).lastActionCount(), 1);
         new RedeemThreeFFromAliasBaseScript().runBase(manifest, proofs, address(0x3F));
         new BridgeUsdcFromBaseAliasBaseScript().runBase(manifest, proofs, 5e6);
-        assertEq(AliasAccountRecorder(_deployment.ethereumAccount).lastActionCount(), 1);
+        assertEq(AliasAccountRecorder(_deployment.ethereumAccount).lastActionCount(), 3);
         assertEq(AliasAccountRecorder(_deployment.ethereumAccount).calls(), 6);
 
         vm.removeFile(manifest);
@@ -201,17 +206,24 @@ contract BaseAliasPayloadsTest is Test {
         uint128 minYield,
         uint48 duration
     ) private view returns (IMerkleAccount.Action[] memory actions) {
-        actions = new IMerkleAccount.Action[](7);
+        actions = new IMerkleAccount.Action[](8);
         actions[0] = BaseAliasPayloads.approveBridge(amount);
         actions[1] = BaseAliasPayloads.bridgeToBase(_deployment, amount);
         actions[2] = BaseAliasPayloads.setMaxAssetsPerDuration(_deployment, underlying, amount, duration);
         actions[3] = BaseAliasPayloads.setMinYieldPerRequest(_deployment, underlying, amount);
         actions[4] = BaseAliasPayloads.mintThreeF(_deployment, request, principal, minYield);
         actions[5] = BaseAliasPayloads.redeemThreeF(_deployment, request);
-        actions[6] = BaseAliasPayloads.bridgeToEthereum(_deployment, amount);
+        actions[6] = BaseAliasPayloads.approveBaseBridge(_deployment, amount);
+        actions[7] = BaseAliasPayloads.bridgeToEthereum(_deployment, amount);
     }
 
     function _batch(IMerkleAccount.Action memory action) private view returns (bytes[] memory) {
+        bytes memory data = _payload(action);
+        assertEq(bytes4(data), Multicall.multicall.selector);
+        return abi.decode(data.slice(4), (bytes[]));
+    }
+
+    function _payload(IMerkleAccount.Action memory action) private view returns (bytes memory) {
         assertEq(action.target, BaseChain.BASE_PORTAL);
         assertEq(bytes4(action.data), IOptimismPortal.depositTransaction.selector);
         (address to, uint256 value, uint64 gasLimit, bool isCreation, bytes memory data) =
@@ -220,8 +232,7 @@ contract BaseAliasPayloadsTest is Test {
         assertEq(value, 0);
         assertEq(gasLimit, BaseChain.PORTAL_GAS_LIMIT);
         assertFalse(isCreation);
-        assertEq(bytes4(data), Multicall.multicall.selector);
-        return abi.decode(data.slice(4), (bytes[]));
+        return data;
     }
 
     function _assertExecute(bytes memory entry, address expectedTarget, bytes memory expectedData) private pure {

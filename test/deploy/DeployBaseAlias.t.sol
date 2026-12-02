@@ -80,7 +80,9 @@ contract DeployBaseAliasForkTest is Test {
 
     function test_ManagerBridgesBackAndClearsCctpAllowance() public {
         deal(BaseChain.BASE_USDC, _deployment.manager, 100e6);
+        _deliver(BaseAliasPayloads.approveBaseBridge(_deployment, 40e6));
         _deliver(BaseAliasPayloads.bridgeToEthereum(_deployment, 40e6));
+        _deliver(BaseAliasPayloads.approveBaseBridge(_deployment, 0));
         assertEq(IERC20(BaseChain.BASE_USDC).balanceOf(_deployment.manager), 60e6);
         assertEq(IERC20(BaseChain.BASE_USDC).allowance(_deployment.manager, BaseChain.TOKEN_MESSENGER), 0);
     }

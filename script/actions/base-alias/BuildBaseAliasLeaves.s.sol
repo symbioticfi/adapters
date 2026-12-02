@@ -10,7 +10,7 @@ import {Logs} from "../../utils/Logs.sol";
 
 /**
  * @title BuildBaseAliasLeaves
- * @notice Script writing the seven Ethereum MerkleAccount leaves for the alias-controlled 3F flow on Base.
+ * @notice Script writing the eight Ethereum MerkleAccount leaves for the alias-controlled 3F flow on Base.
  * @dev Masked words do not affect each leaf. Grant the mint leaf only to the committed Ethereum RecipeExecutor, as documented in ALIAS_RUNBOOK.md.
  */
 contract BuildBaseAliasLeavesScript is BaseAliasActionBase {
@@ -25,22 +25,24 @@ contract BuildBaseAliasLeavesScript is BaseAliasActionBase {
         string memory path = vm.envString("BASE_ALIAS_LEAVES");
         if (vm.exists(path)) revert LeavesAlreadyExist();
         BaseAliasPayloads.Deployment memory deployment = _deployment(vm.envString("BASE_ALIAS_MANIFEST"));
-        string[7] memory names = [
+        string[8] memory names = [
             "approveBridge",
             "bridgeToBaseManager",
             "setMaxAssetsPerDuration",
             "setMinYieldPerRequest",
             "mintThreeF",
             "redeemThreeF",
+            "approveBaseBridge",
             "bridgeToEthereum"
         ];
-        IMerkleAccount.Action[7] memory actions = [
+        IMerkleAccount.Action[8] memory actions = [
             BaseAliasPayloads.approveBridge(0),
             BaseAliasPayloads.bridgeToBase(deployment, 0),
             BaseAliasPayloads.setMaxAssetsPerDuration(deployment, address(0), 0, 0),
             BaseAliasPayloads.setMinYieldPerRequest(deployment, address(0), 0),
             BaseAliasPayloads.mintThreeF(deployment, address(0), 0, 0),
             BaseAliasPayloads.redeemThreeF(deployment, address(0)),
+            BaseAliasPayloads.approveBaseBridge(deployment, 0),
             BaseAliasPayloads.bridgeToEthereum(deployment, 0)
         ];
         leaves = new bytes32[](names.length);

@@ -190,33 +190,44 @@ library BaseAliasPayloads {
         _free(action.dataMask, PORTAL_DATA_OFFSET + 4, 32);
     }
 
-    /// @notice Builds one Base deposit approving, burning and clearing the CCTP allowance atomically.
+    /// @notice Builds a Base deposit approving the CCTP TokenMessenger to spend the manager's USDC.
+    function approveBaseBridge(Deployment memory deployment, uint256 amount)
+        internal
+        pure
+        returns (IMerkleAccount.Action memory action)
+    {
+        action = _deposit(
+            deployment,
+            _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, amount)))
+        );
+        _free(action.dataMask, PORTAL_DATA_OFFSET + EXECUTE_DATA_OFFSET + 36, 32);
+    }
+
+    /// @notice Builds a Base deposit burning USDC through CCTP to the Ethereum strategy account.
     function bridgeToEthereum(Deployment memory deployment, uint256 amount)
         internal
         pure
         returns (IMerkleAccount.Action memory action)
     {
-        bytes[] memory calls = new bytes[](3);
-        calls[0] = _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, amount)));
-        calls[1] = _execute(
-            BaseChain.TOKEN_MESSENGER,
-            abi.encodeCall(
-                ITokenMessengerV2.depositForBurn,
-                (
-                    amount,
-                    BaseChain.ETHEREUM_DOMAIN,
-                    bytes32(uint256(uint160(deployment.ethereumAccount))),
-                    BaseChain.BASE_USDC,
-                    bytes32(0),
-                    0,
-                    BaseChain.STANDARD_FINALITY
+        action = _deposit(
+            deployment,
+            _execute(
+                BaseChain.TOKEN_MESSENGER,
+                abi.encodeCall(
+                    ITokenMessengerV2.depositForBurn,
+                    (
+                        amount,
+                        BaseChain.ETHEREUM_DOMAIN,
+                        bytes32(uint256(uint160(deployment.ethereumAccount))),
+                        BaseChain.BASE_USDC,
+                        bytes32(0),
+                        0,
+                        BaseChain.STANDARD_FINALITY
+                    )
                 )
             )
         );
-        calls[2] = _execute(BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (BaseChain.TOKEN_MESSENGER, 0)));
-        action = _deposit(deployment, abi.encodeCall(Multicall.multicall, (calls)));
-        _free(action.dataMask, _executeAt(calls, 0) + EXECUTE_DATA_OFFSET + 36, 32);
-        _free(action.dataMask, _executeAt(calls, 1) + EXECUTE_DATA_OFFSET + 4, 32);
+        _free(action.dataMask, PORTAL_DATA_OFFSET + EXECUTE_DATA_OFFSET + 4, 32);
     }
 
     /// @notice Returns the Merkle leaf derived from the target and masked payload.
