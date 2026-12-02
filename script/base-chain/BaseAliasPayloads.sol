@@ -7,6 +7,7 @@ import {ExecutingRecipe} from "../recipes/ExecutingRecipe.sol";
 import {ActionMasker} from "src/contracts/merkle-adapter/libraries/ActionMasker.sol";
 
 import {IThreeFPushRequest} from "src/interfaces/3f-adapter/IThreeFPushRequest.sol";
+import {IThreeFBaseManager} from "src/interfaces/3f-adapter/IThreeFBaseManager.sol";
 import {IThreeFVaultController} from "src/interfaces/3f-adapter/IThreeFVaultController.sol";
 import {IMerkleAccount} from "src/interfaces/merkle-adapter/IMerkleAccount.sol";
 import {OP_LESS_OR_EQUAL} from "src/interfaces/merkle-adapter/IRecipes.sol";
@@ -178,7 +179,6 @@ library BaseAliasPayloads {
     }
 
     /// @notice Builds one Base deposit redeeming the manager's position into itself.
-    /// @dev The funding operator supplies the verified 3F request. The recipient, owner, selector and value are fixed.
     function redeemThreeF(Deployment memory deployment, address request)
         internal
         pure
@@ -188,6 +188,17 @@ library BaseAliasPayloads {
             deployment,
             _execute(request, abi.encodeCall(IThreeFVaultController.burnAll, (deployment.manager, deployment.manager)))
         );
+        _free(action.dataMask, PORTAL_DATA_OFFSET + 4, 32);
+    }
+
+    /// @notice Builds one Base deposit redeeming the manager's position and bridging its USDC proceeds.
+    /// @dev The manager verifies the request and fixes the recipient, owner, and amount bridged.
+    function claimAndBridge(Deployment memory deployment, address request)
+        internal
+        pure
+        returns (IMerkleAccount.Action memory action)
+    {
+        action = _deposit(deployment, abi.encodeCall(IThreeFBaseManager.claimAndBridge, (request)));
         _free(action.dataMask, PORTAL_DATA_OFFSET + 4, 32);
     }
 

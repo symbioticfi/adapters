@@ -116,6 +116,24 @@ contract BaseAliasPayloadsTest is Test {
         _assertExecute(calls[3], BaseChain.BASE_USDC, abi.encodeCall(IERC20.approve, (request, 0)));
     }
 
+    function test_ClaimDispatchesOneClaimAndBridgeCall() public view {
+        address request = address(0x3F);
+        IMerkleAccount.Action memory action = BaseAliasPayloads.claimAndBridge(_deployment, request);
+        assertEq(
+            action.data,
+            abi.encodeCall(
+                IOptimismPortal.depositTransaction,
+                (
+                    _deployment.manager,
+                    0,
+                    BaseChain.PORTAL_GAS_LIMIT,
+                    false,
+                    abi.encodeWithSignature("claimAndBridge(address)", request)
+                )
+            )
+        );
+    }
+
     function test_BridgeRoutesFundsBetweenTheMerkleAccountAndManager() public view {
         IMerkleAccount.Action memory intoBase = BaseAliasPayloads.bridgeToBase(_deployment, 30e6);
         assertEq(intoBase.target, BaseChain.TOKEN_MESSENGER);

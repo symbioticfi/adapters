@@ -2,6 +2,7 @@
 pragma solidity ^0.8.13;
 
 import {BaseChain} from "../../base-chain/BaseChain.sol";
+import {ThreeFBaseManager} from "src/contracts/3f-adapter/ThreeFBaseManager.sol";
 import {ThreeFPolicy} from "src/contracts/merkle-adapter/capabilities/policies/ThreeFPolicy.sol";
 
 import {IThreeFPolicy} from "src/interfaces/merkle-adapter/capabilities/policies/IThreeFPolicy.sol";
@@ -99,7 +100,7 @@ contract DeployBaseAliasPolicyScript is Script {
      * @dev The deployer owns the factory only while it whitelists the implementation and creates the policy.
      */
     function _deploy(Config memory config, address deployer) internal returns (Deployment memory deployed) {
-        deployed.manager = address(new AccessManager(BaseChain.l2Alias(config.ethereumAccount)));
+        deployed.manager = address(new ThreeFBaseManager(config.ethereumAccount));
         deployed.policyFactory = address(new MigratablesFactory(deployer));
         deployed.policyImplementation = address(
             new ThreeFPolicy(deployed.policyFactory, BaseChain.THREE_F_REQUESTS_FACTORY, BaseChain.THREE_F_FACILITY)
@@ -138,7 +139,8 @@ contract DeployBaseAliasPolicyScript is Script {
         (bool isAdmin, uint32 delay) = AccessManager(deployed.manager)
             .hasRole(AccessManager(deployed.manager).ADMIN_ROLE(), BaseChain.l2Alias(config.ethereumAccount));
         if (
-            !isAdmin || delay > 0 || IThreeFPolicy(deployed.policy).account() != deployed.manager
+            !isAdmin || delay > 0 || ThreeFBaseManager(deployed.manager).ethereumAccount() != config.ethereumAccount
+                || IThreeFPolicy(deployed.policy).account() != deployed.manager
                 || Ownable(deployed.policy).owner() != deployed.manager
                 || IThreeFPolicy(deployed.policy).REQUESTS_FACTORY() != BaseChain.THREE_F_REQUESTS_FACTORY
                 || IThreeFPolicy(deployed.policy).FACILITY() != BaseChain.THREE_F_FACILITY

@@ -1,6 +1,6 @@
 # Alias-controlled 3F maker on Base
 
-An Ethereum `MerkleAccount` controls a stock OpenZeppelin `AccessManager` on Base. The MerkleAccount's OP Stack alias
+An Ethereum `MerkleAccount` controls a `ThreeFBaseManager` on Base. The MerkleAccount's OP Stack alias
 is the sole `ADMIN_ROLE` holder at deployment, with zero execution delay. The AccessManager is the 3F maker. It holds
 the USDC, PT and YT, and owns the `ThreeFPolicy` bound to it on Base.
 
@@ -81,7 +81,9 @@ Base AccessManager before funding it.
    manager. Confirm the 3F offer reaches `SUCCEEDED`.
 7. After repayment, verify the request against Base's 3F RequestFactory and check its `canWithdraw()`. Run
    `RedeemThreeFFromAlias` and check that `balancesOf(manager)` returns zero PT and YT.
-8. To return unused USDC, run `BridgeUsdcFromBaseAlias` and relay the Circle attestation on Ethereum with
+8. The `claimAndBridge` leaf redeems all shares of a settled request and sends just its USDC proceeds to Ethereum
+   in one Base transaction. Relay Circle’s attestation on Ethereum with `ReceiveCctpMessage`.
+9. To return unused USDC, run `BridgeUsdcFromBaseAlias` and relay the Circle attestation on Ethereum with
    `ReceiveCctpMessage`.
 
 ### Failed deposits
@@ -95,7 +97,7 @@ the mint deadline and the policy budget.
 | File                                                       | Purpose                                                     |
 | ---------------------------------------------------------- | ----------------------------------------------------------- |
 | `script/deploy/base-chain/DeployBaseAliasPolicy.s.sol`     | Deploys the AccessManager and policy on Base.               |
-| `script/actions/base-alias/BuildBaseAliasLeaves.s.sol`     | Writes the seven Merkle templates and leaf hashes.          |
+| `script/actions/base-alias/BuildBaseAliasLeaves.s.sol`     | Writes the eight Merkle templates and leaf hashes.          |
 | `script/actions/base-alias/BuildBaseAliasMintRecipe.s.sol` | Writes the Ethereum recipe and setup calldata.              |
 | `script/actions/base-alias/MintThreeFFromAlias.s.sol`      | Queues the atomic Base mint from Ethereum.                  |
 | `script/actions/base-chain/ReceiveCctpMessage.s.sol`       | Relays a Circle attestation on its destination chain.       |
