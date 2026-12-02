@@ -1,0 +1,18 @@
+{
+    "8453": {
+        "policyFactory": "0x29F57Ed0f855f18AEc82146a0b7F15Cab66a1C8d",
+        "policyImplementation": "0x3275aE068F4951e2e4d3Dca107a54E4c219b02e7",
+        "facility": "0x3f6909F4742cc30F9AcA4131690B4404aC73b180",
+        "requestsFactory": "0x5A5641b43Fb4479Ae09c97AEc8588f9887E75943",
+        "requestWhitelist": "0x3FcD87948cBF46605D6ded0ed56d3daCcd9daf9e",
+        "settlementToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+    },
+    "84532": {
+        "policyFactory": "0x7C8132ACc1Ef9f9E9B01C2136F42b29c6254B792",
+        "policyImplementation": "0x32E6857c9F818C4861E3dce2e58E25449745539d",
+        "facility": "0x66610cD2C8461FD176e65FeaE4A39bA2DCEE43da",
+        "requestsFactory": "0x9EA26c197be7D133eAdaBa6D951764f41253518a",
+        "requestWhitelist": "0x16D5Ad1B4684597069c7F9c5381a4dd06988ba31",
+        "settlementToken": "0x4EBD6c79CE7927156F5E1Ed972D55CCAa3A66ac3"
+    }
+}
