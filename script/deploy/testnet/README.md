@@ -142,7 +142,8 @@ discovery block. The portfolio has no block-dependent scan baseline or request c
 Deploy the normal NAV collectors. With official CRE, embed the exported
 `portfolio.json` as `deployment` and the independent `metadata.json` as `metadata`
 in each workflow config, set `submission.mode=cre` and its oracle receiver, and
-use the hosted Sepolia workflow described in `merkle-adapter-nav/docs/receiver-integration.md`.
+prepare the hosted Sepolia workflow from
+[merkle-nav](https://github.com/symbioticfi/merkle-nav/blob/master/docs/receiver-integration.md#official-cre-on-sepolia).
 No deployment script calculates or fabricates a NAV report.
 
 Wait for all seven initial reports to be accepted and visible in a later block.
