@@ -27,21 +27,32 @@ contract BaseThreeFMakerInitTest is Test {
             DEPLOYER,
             hex"7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3"
         );
-        vm.etch(BaseChain.THREE_F_REQUESTS_FACTORY, hex"00");
-        vm.etch(BaseChain.THREE_F_FACILITY, hex"00");
-        vm.etch(BaseChain.THREE_F_POLICY_FACTORY, type(MigratablesFactory).runtimeCode);
-        vm.etch(
-            BaseChain.THREE_F_POLICY_IMPLEMENTATION,
-            address(
-                new ThreeFPolicy(
-                    BaseChain.THREE_F_POLICY_FACTORY, BaseChain.THREE_F_REQUESTS_FACTORY, BaseChain.THREE_F_FACILITY
-                )
-            )
-            .code
+        _mockDeployment(BaseChain.threeFDeployment());
+    }
+
+    function test_BaseSepoliaUsesItsOwnFactoryAndDeterministicManager() public {
+        address account = makeAddr("Sepolia strategy");
+        bytes32 initCodeHash = keccak256(BaseAccessManagerDeployment.initCode(account));
+        address mainnetManager = BaseAccessManagerDeployment.predict(initCodeHash);
+        vm.chainId(BaseChain.BASE_SEPOLIA_CHAIN_ID);
+        BaseChain.ThreeFDeployment memory config = BaseChain.threeFDeployment();
+        _mockDeployment(config);
+        address manager = BaseAccessManagerDeployment.predict(initCodeHash);
+        assertNotEq(manager, mainnetManager);
+
+        (bool success,) = DEPLOYER.call{gas: 5_600_000}(
+            abi.encodePacked(bytes32(0), type(BaseThreeFMakerInit).creationCode, abi.encode(account))
         );
-        // The installed factory has no owner storage until seeded for this test.
-        vm.prank(address(0));
-        MigratablesFactory(BaseChain.THREE_F_POLICY_FACTORY).whitelist(BaseChain.THREE_F_POLICY_IMPLEMENTATION);
+        assertTrue(success);
+        assertEq(MigratablesFactory(BaseChain.THREE_F_POLICY_FACTORY).totalEntities(), 0);
+
+        address policy = MigratablesFactory(config.policyFactory).entity(0);
+        assertEq(IThreeFPolicy(policy).account(), manager);
+        assertEq(IThreeFPolicy(policy).REQUESTS_FACTORY(), config.requestsFactory);
+        assertEq(IThreeFPolicy(policy).FACILITY(), config.facility);
+        (bool admin, uint32 delay) = IAccessManager(manager).hasRole(0, BaseChain.l2Alias(account));
+        assertTrue(admin);
+        assertEq(delay, 0);
     }
 
     function test_Create2DeploysTheManagerOnceAndTheSharedFactoryCreatesMorePolicies() public {
@@ -116,5 +127,18 @@ contract BaseThreeFMakerInitTest is Test {
         address factory = BaseChain.THREE_F_POLICY_FACTORY;
         address policy = MigratablesFactory(factory).entity(0);
         assertEq(IThreeFPolicy(policy).account(), expected);
+    }
+
+    function _mockDeployment(BaseChain.ThreeFDeployment memory config) internal {
+        vm.etch(config.requestsFactory, hex"00");
+        vm.etch(config.facility, hex"00");
+        vm.etch(config.policyFactory, type(MigratablesFactory).runtimeCode);
+        vm.etch(
+            config.policyImplementation,
+            address(new ThreeFPolicy(config.policyFactory, config.requestsFactory, config.facility)).code
+        );
+        // The installed factory has no owner storage until seeded for this test.
+        vm.prank(address(0));
+        MigratablesFactory(config.policyFactory).whitelist(config.policyImplementation);
     }
 }

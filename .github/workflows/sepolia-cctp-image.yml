@@ -1,0 +1,38 @@
+name: Sepolia mock CCTP image
+on:
+  pull_request:
+    paths:
+      - .github/workflows/sepolia-cctp-image.yml
+      - script/deploy/testnet/cctp-deployments.json
+      - script/deploy/testnet/upstream/*
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sepolia-cctp-image.yml
+      - script/deploy/testnet/cctp-deployments.json
+      - script/deploy/testnet/upstream/*
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test attestation and build the relay
+        env:
+          IMAGE: ghcr.io/symbioticfi/adapters-sepolia-cctp
+        run: |
+          python3 -B -m unittest discover -s script/deploy/testnet/upstream -p 'test_cctp_attester.py'
+          docker build -f script/deploy/testnet/upstream/Dockerfile.cctp -t "$IMAGE:$GITHUB_SHA" script/deploy/testnet
+      - name: Publish the immutable image
+        if: github.event_name != 'pull_request'
+        env:
+          GHCR_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/symbioticfi/adapters-sepolia-cctp
+        run: |
+          printf '%s' "$GHCR_PASSWORD" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{join .RepoDigests "\n"}}' >> "$GITHUB_STEP_SUMMARY"

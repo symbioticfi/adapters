@@ -11,6 +11,12 @@ PINS = Path(__file__).with_name("pins.json")
 DEFAULT_CACHE = Path(__file__).resolve().parents[4] / "cache" / "testnet-upstream"
 
 
+def pinned_descriptor(profile):
+    if profile == "cctp-v2":
+        return json.loads(PINS.with_name("cctp-pin.json").read_text())
+    return json.loads(PINS.read_text())[profile]
+
+
 def load_artifact(root, descriptor, identifier):
     stamp = json.loads((root / ".merkle-artifacts.json").read_text())
     if stamp["descriptor"] != descriptor:
@@ -92,7 +98,7 @@ def main():
     parser.add_argument("profile")
     parser.add_argument("contract")
     args = parser.parse_args()
-    descriptor = json.loads(PINS.read_text())[args.profile]
+    descriptor = pinned_descriptor(args.profile)
     cache = Path(os.environ.get("UPSTREAM_CACHE_DIR", DEFAULT_CACHE))
     print("0x" + encode_artifact(*load_artifact(cache / args.profile, descriptor, args.contract)).hex())
 

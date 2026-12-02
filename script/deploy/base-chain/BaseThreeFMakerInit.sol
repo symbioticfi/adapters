@@ -10,13 +10,13 @@ contract BaseThreeFMakerInit {
     error InvalidConfiguration();
 
     constructor(address ethereumAccount) {
-        address admin = BaseChain.l2Alias(ethereumAccount);
+        BaseChain.ThreeFDeployment memory deployment = BaseChain.threeFDeployment();
         if (
-            block.chainid != BaseChain.BASE_CHAIN_ID || ethereumAccount == address(0) || admin.code.length > 0
-                || BaseChain.THREE_F_REQUESTS_FACTORY.code.length == 0 || BaseChain.THREE_F_FACILITY.code.length == 0
+            ethereumAccount == address(0) || BaseChain.l2Alias(ethereumAccount).code.length > 0
+                || deployment.requestsFactory.code.length == 0 || deployment.facility.code.length == 0
         ) revert InvalidConfiguration();
 
-        BaseChain.createThreeFPolicy(BaseAccessManagerDeployment.getOrCreate(ethereumAccount));
+        BaseChain.createThreeFPolicy(deployment, BaseAccessManagerDeployment.getOrCreate(ethereumAccount));
 
         assembly ("memory-safe") {
             return(0, 0)

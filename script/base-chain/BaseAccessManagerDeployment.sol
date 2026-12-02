@@ -21,15 +21,13 @@ library BaseAccessManagerDeployment {
         return abi.encodePacked(type(AccessManager).creationCode, abi.encode(BaseChain.l2Alias(ethereumAccount)));
     }
 
-    function predict(bytes32 initCodeHash) internal pure returns (address) {
-        bytes32 guardedSalt = keccak256(abi.encode(BaseChain.BASE_CHAIN_ID, SALT));
+    function predict(bytes32 initCodeHash) internal view returns (address) {
+        bytes32 guardedSalt = keccak256(abi.encode(block.chainid, SALT));
         return address(uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), CREATE_X, guardedSalt, initCodeHash)))));
     }
 
     function getOrCreate(address ethereumAccount) internal returns (address manager) {
-        if (block.chainid != BaseChain.BASE_CHAIN_ID || CREATE_X.codehash != CREATE_X_CODE_HASH) {
-            revert InvalidCreateX();
-        }
+        if (CREATE_X.codehash != CREATE_X_CODE_HASH) revert InvalidCreateX();
         bytes memory code = initCode(ethereumAccount);
         manager = predict(keccak256(code));
         if (manager.code.length == 0 && ICreateX(CREATE_X).deployCreate2(SALT, code) != manager) {

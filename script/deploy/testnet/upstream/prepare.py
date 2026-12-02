@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from artifact import DEFAULT_CACHE, PINS
+from artifact import DEFAULT_CACHE, PINS, pinned_descriptor
 
 
 def git(root, *args):
@@ -42,9 +42,8 @@ def main():
     parser.add_argument("profiles", nargs="*")
     parser.add_argument("--cache", type=Path, default=Path(os.environ.get("UPSTREAM_CACHE_DIR", DEFAULT_CACHE)))
     args = parser.parse_args()
-    pins = json.loads(PINS.read_text())
-    for profile in args.profiles or pins:
-        descriptor = pins[profile]
+    for profile in args.profiles or json.loads(PINS.read_text()):
+        descriptor = pinned_descriptor(profile)
         root = args.cache / profile
         if not root.exists():
             root.parent.mkdir(parents=True, exist_ok=True)

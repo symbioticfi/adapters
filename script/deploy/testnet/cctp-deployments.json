@@ -1,0 +1,17 @@
+{
+    "sepolia": {
+        "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+        "messenger": "0xdb98e33f26ed615e60ef11621cf64cff751be09b",
+        "transmitter": "0x984f5b0b8c8d4e9339c1bd8591441012691478d6",
+        "reserve": "0x068e7950e800356d86e0cc9929de866d6254428e",
+        "startBlock": 12259035
+    },
+    "baseSepolia": {
+        "rpc": "https://base-sepolia-rpc.publicnode.com",
+        "messenger": "0x226ca9e9c52d85ea49ab1860f7da9dcee5a210a3",
+        "transmitter": "0x0f17c395894e497e3d31e0139b70e78fdd47c4de",
+        "reserve": "0x34c4a3ed427f50385dac3c52a0f2fe69dabde09e",
+        "startBlock": 66621145
+    },
+    "attester": "0x5e1D851fF2a7fa00428fE1781257292D5EB13C41"
+}

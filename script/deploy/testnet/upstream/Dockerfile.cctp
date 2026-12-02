@@ -1,0 +1,10 @@
+FROM ghcr.io/foundry-rs/foundry:v1.9.0 AS foundry
+FROM python:3.13-slim-trixie
+
+COPY --from=foundry /usr/local/bin/cast /usr/local/bin/cast
+WORKDIR /app
+COPY upstream/cctp_attester.py upstream/start_cctp_relay.sh cctp-deployments.json ./
+RUN cast --version
+USER 65532:65532
+EXPOSE 8079
+ENTRYPOINT ["sh", "/app/start_cctp_relay.sh"]

@@ -64,20 +64,21 @@ contract DeployBaseAliasPolicyScript is Script {
         string memory manifest = vm.envString("BASE_ALIAS_MANIFEST");
         if (vm.exists(manifest)) revert ManifestAlreadyExists();
         address ethereumAccount = vm.envAddress("BASE_ETHEREUM_ACCOUNT");
-        _validate(ethereumAccount);
+        BaseChain.ThreeFDeployment memory config = BaseChain.threeFDeployment();
+        _validate(ethereumAccount, config);
         uint256 startBlock = block.number;
         _startBroadcast();
         deployed.manager = BaseAccessManagerDeployment.getOrCreate(ethereumAccount);
-        deployed.policyFactory = BaseChain.THREE_F_POLICY_FACTORY;
-        deployed.policyImplementation = BaseChain.THREE_F_POLICY_IMPLEMENTATION;
-        deployed.policy = BaseChain.createThreeFPolicy(deployed.manager);
+        deployed.policyFactory = config.policyFactory;
+        deployed.policyImplementation = config.policyImplementation;
+        deployed.policy = BaseChain.createThreeFPolicy(config, deployed.manager);
         _stopBroadcast();
-        _verify(ethereumAccount, deployed);
+        _verify(ethereumAccount, deployed, config);
         if (vm.isContext(VmSafe.ForgeContext.ScriptDryRun)) {
             console2.log("Dry run: the manifest was not written. Add --broadcast to deploy and write", manifest);
             return deployed;
         }
-        _writeManifest(manifest, startBlock, ethereumAccount, deployed);
+        _writeManifest(manifest, startBlock, ethereumAccount, deployed, config);
     }
 
     /* INTERNAL FUNCTIONS */
@@ -86,13 +87,16 @@ contract DeployBaseAliasPolicyScript is Script {
      * @notice Checks the chain, the external Base dependencies and the configuration before broadcasting.
      * @dev The alias must have empty code so the L1 MerkleAccount controls calls from it.
      */
-    function _validate(address ethereumAccount) internal view {
+    function _validate(address ethereumAccount, BaseChain.ThreeFDeployment memory config) internal view {
         if (
-            block.chainid != BaseChain.BASE_CHAIN_ID || BaseChain.THREE_F_REQUESTS_FACTORY.code.length == 0
-                || BaseChain.THREE_F_FACILITY.code.length == 0 || IERC20Metadata(BaseChain.BASE_USDC).decimals() != 6
-                || ITokenMessengerV2(BaseChain.TOKEN_MESSENGER).localMessageTransmitter()
-                    != BaseChain.MESSAGE_TRANSMITTER
-                || IMessageTransmitterV2(BaseChain.MESSAGE_TRANSMITTER).localDomain() != BaseChain.BASE_DOMAIN
+            config.requestsFactory.code.length == 0 || config.facility.code.length == 0
+                || IERC20Metadata(config.settlementToken).decimals() != 6
+        ) revert InvalidBaseDependency();
+        if (
+            block.chainid == BaseChain.BASE_CHAIN_ID
+                && (ITokenMessengerV2(BaseChain.TOKEN_MESSENGER).localMessageTransmitter()
+                        != BaseChain.MESSAGE_TRANSMITTER
+                    || IMessageTransmitterV2(BaseChain.MESSAGE_TRANSMITTER).localDomain() != BaseChain.BASE_DOMAIN)
         ) revert InvalidBaseDependency();
         if (ethereumAccount == address(0) || BaseChain.l2Alias(ethereumAccount).code.length != 0) {
             revert InvalidConfig();
@@ -103,14 +107,17 @@ contract DeployBaseAliasPolicyScript is Script {
      * @notice Checks the alias's immediate admin role, the policy binding and owner.
      * @dev Runs against the simulated or broadcast state, so a dry run proves the configuration too.
      */
-    function _verify(address ethereumAccount, Deployment memory deployed) internal view {
+    function _verify(address ethereumAccount, Deployment memory deployed, BaseChain.ThreeFDeployment memory config)
+        internal
+        view
+    {
         (bool isAdmin, uint32 delay) = AccessManager(deployed.manager)
             .hasRole(AccessManager(deployed.manager).ADMIN_ROLE(), BaseChain.l2Alias(ethereumAccount));
         if (
             !isAdmin || delay > 0 || IThreeFPolicy(deployed.policy).account() != deployed.manager
                 || Ownable(deployed.policy).owner() != deployed.manager
-                || IThreeFPolicy(deployed.policy).REQUESTS_FACTORY() != BaseChain.THREE_F_REQUESTS_FACTORY
-                || IThreeFPolicy(deployed.policy).FACILITY() != BaseChain.THREE_F_FACILITY
+                || IThreeFPolicy(deployed.policy).REQUESTS_FACTORY() != config.requestsFactory
+                || IThreeFPolicy(deployed.policy).FACILITY() != config.facility
         ) revert InvalidDeployment();
     }
 
@@ -118,15 +125,19 @@ contract DeployBaseAliasPolicyScript is Script {
      * @notice Writes the alias manifest read by the alias leaf builder and action scripts.
      * @dev Records the Ethereum account, its alias and the manager and policy on Base.
      */
-    function _writeManifest(string memory path, uint256 startBlock, address ethereumAccount, Deployment memory deployed)
-        internal
-    {
+    function _writeManifest(
+        string memory path,
+        uint256 startBlock,
+        address ethereumAccount,
+        Deployment memory deployed,
+        BaseChain.ThreeFDeployment memory config
+    ) internal {
         vm.serializeAddress("threeF", "policyFactory", deployed.policyFactory);
         vm.serializeAddress("threeF", "policyImplementation", deployed.policyImplementation);
-        vm.serializeAddress("threeF", "requestsFactory", BaseChain.THREE_F_REQUESTS_FACTORY);
-        vm.serializeAddress("threeF", "facility", BaseChain.THREE_F_FACILITY);
+        vm.serializeAddress("threeF", "requestsFactory", config.requestsFactory);
+        vm.serializeAddress("threeF", "facility", config.facility);
         string memory threeF = vm.serializeAddress("threeF", "policy", deployed.policy);
-        vm.serializeUint("manifest", "chainId", BaseChain.BASE_CHAIN_ID);
+        vm.serializeUint("manifest", "chainId", block.chainid);
         vm.serializeAddress("manifest", "manager", deployed.manager);
         vm.serializeUint("manifest", "fromBlock", startBlock);
         vm.serializeAddress("manifest", "ethereumAccount", ethereumAccount);

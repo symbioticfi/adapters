@@ -15,6 +15,7 @@ library BaseChain {
     /// @dev Chain IDs.
     uint256 internal constant ETHEREUM_CHAIN_ID = 1;
     uint256 internal constant BASE_CHAIN_ID = 8453;
+    uint256 internal constant BASE_SEPOLIA_CHAIN_ID = 84_532;
 
     /// @dev CCTP v2 domains and the Standard Transfer finality threshold; Standard Transfer has no fee.
     uint32 internal constant ETHEREUM_DOMAIN = 0;
@@ -46,17 +47,49 @@ library BaseChain {
     uint64 internal constant THREE_F_POLICY_VERSION = 1;
 
     error InvalidThreeFPolicyImplementation();
+    error UnsupportedBaseChain();
+
+    struct ThreeFDeployment {
+        address policyFactory;
+        address policyImplementation;
+        address requestsFactory;
+        address facility;
+        address settlementToken;
+    }
 
     /* INTERNAL FUNCTIONS */
 
-    function createThreeFPolicy(address manager) internal returns (address) {
+    function threeFDeployment() internal view returns (ThreeFDeployment memory) {
+        if (block.chainid == BASE_CHAIN_ID) {
+            return ThreeFDeployment({
+                policyFactory: THREE_F_POLICY_FACTORY,
+                policyImplementation: THREE_F_POLICY_IMPLEMENTATION,
+                requestsFactory: THREE_F_REQUESTS_FACTORY,
+                facility: THREE_F_FACILITY,
+                settlementToken: BASE_USDC
+            });
+        }
+        if (block.chainid == BASE_SEPOLIA_CHAIN_ID) {
+            return ThreeFDeployment({
+                policyFactory: 0x7C8132ACc1Ef9f9E9B01C2136F42b29c6254B792,
+                policyImplementation: 0x32E6857c9F818C4861E3dce2e58E25449745539d,
+                requestsFactory: 0x9EA26c197be7D133eAdaBa6D951764f41253518a,
+                facility: 0x66610cD2C8461FD176e65FeaE4A39bA2DCEE43da,
+                settlementToken: 0x4EBD6c79CE7927156F5E1Ed972D55CCAa3A66ac3
+            });
+        }
+        revert UnsupportedBaseChain();
+    }
+
+    function createThreeFPolicy(ThreeFDeployment memory deployment, address manager) internal returns (address) {
         if (
-            IMigratablesFactory(THREE_F_POLICY_FACTORY).implementation(THREE_F_POLICY_VERSION)
-                    != THREE_F_POLICY_IMPLEMENTATION
-                || IMigratablesFactory(THREE_F_POLICY_FACTORY).blacklisted(THREE_F_POLICY_VERSION)
+            IMigratablesFactory(deployment.policyFactory).implementation(THREE_F_POLICY_VERSION)
+                    != deployment.policyImplementation
+                || IMigratablesFactory(deployment.policyFactory).blacklisted(THREE_F_POLICY_VERSION)
         ) revert InvalidThreeFPolicyImplementation();
 
-        return IMigratablesFactory(THREE_F_POLICY_FACTORY).create(THREE_F_POLICY_VERSION, manager, abi.encode(manager));
+        return
+            IMigratablesFactory(deployment.policyFactory).create(THREE_F_POLICY_VERSION, manager, abi.encode(manager));
     }
 
     /**

@@ -1,0 +1,23 @@
+{
+    "repository": "https://github.com/circlefin/evm-cctp-contracts",
+    "commit": "4061786a5726bc05f99fcdb53b0985599f0dbaf7",
+    "submodules": {
+        "lib/centre-tokens.git": "0d3cab14ebd133a83fc834dbd48d0468bdf0b391",
+        "lib/ds-test": "9310e879db8ba3ea6d5c6489a579118fd264a3f5",
+        "lib/forge-std": "1714bee72e286e73f76e320d110e0eaf5c4e649d",
+        "lib/memview-sol": "79a08cb25aac047d81c67c5422c9b55abfac8635",
+        "lib/openzeppelin-contracts": "8e0296096449d9b1cd7c5631e917330635244c37"
+    },
+    "build": [
+        [
+            "forge",
+            "build",
+            "src/v2/TokenMessengerV2.sol",
+            "src/v2/MessageTransmitterV2.sol",
+            "--use",
+            "0.7.6",
+            "--evm-version",
+            "istanbul"
+        ]
+    ]
+}
