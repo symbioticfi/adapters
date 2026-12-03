@@ -39,6 +39,14 @@ The reference quote at block [26,551,390](https://etherscan.io/block/26551390) w
 To enable ProETH in Liquid Lane, the registry owner registers the oracle for the P2P connector.
 The strategy account then adds ProETH to that connector with the same expected oracle.
 
+## Lido Earn
+
+`EarnETH_Oracle` quotes wstETH per share. `EarnUSD_Oracle` quotes USDC per share
+and accounts for USDC's six decimals. Both reuse `MellowOracle` and price shares
+from [Lido's Mellow issuer reports](https://docs.lido.fi/earn/deployment-contracts/).
+The Liquid Lane connector buys the share token. The strategy requests
+redemption separately and claims after the issuer funds the batch.
+
 ## Verified mainnet inventory
 
 The source bindings and exact prices were captured at block **26354796** and are replayed by `OracleCoverageMainnetTest`. It deploys the actual oracle bytecode on the fork and checks 42 assets against their native issuer quotes and payment-asset bindings. fxLOOP is additionally checked at its own finalized reference block 26433989 by `FxLoopOracleMainnetTest`. USN and wYLDS are conversion dependencies, not purchase entries. Receipt-only claims are not ERC-20 purchase assets.
