@@ -54,7 +54,7 @@ redemption separately and claims after the issuer funds the batch.
 
 Both deployments use a 36-hour report age limit and bounds of 25% to 350% of
 the issuer quotes at [block 26,551,902](https://etherscan.io/block/26551902).
-Register each oracle for the account before adding its token to a funded Liquid Lane connector.
+Register each oracle for its Liquid Lane connector, then add the token and fund the connector.
 
 ## Verified mainnet inventory
 
