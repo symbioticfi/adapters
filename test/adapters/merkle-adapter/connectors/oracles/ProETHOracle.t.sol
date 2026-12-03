@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Symbiotic
 pragma solidity ^0.8.28;
 
-import {proETH_Oracle} from "../../../../../src/contracts/merkle-adapter/connectors/oracles/tokens/proETH_Oracle.sol";
+import {ProETH_Oracle} from "../../../../../src/contracts/merkle-adapter/connectors/oracles/tokens/ProETH_Oracle.sol";
 import {IOracle} from "../../../../../src/interfaces/ll-adapter/IOracle.sol";
 import {IMellowOracle} from "../../../../../src/interfaces/ll-adapter/mellow/IMellowOracle.sol";
 
@@ -20,10 +20,10 @@ interface IMellowVaultBinding {
 }
 
 contract ProETHOracleTest is Test {
-    proETH_Oracle private _oracle;
+    ProETH_Oracle private _oracle;
 
     function setUp() public {
-        _oracle = new proETH_Oracle(0.5e18, 2e18, 36 hours);
+        _oracle = new ProETH_Oracle(0.5e18, 2e18, 36 hours);
     }
 
     function testInvertsAndScalesRawSharePriceAtFreshnessBoundary() public {
@@ -68,7 +68,7 @@ contract ProETHOracleMainnetTest is Test {
         string memory rpc = vm.envOr("ETH_RPC_URL", string(""));
         vm.skip(bytes(rpc).length == 0);
         vm.createSelectFork(rpc, 26_545_325);
-        proETH_Oracle oracle = new proETH_Oracle(0.5e18, 2e18, 36 hours);
+        ProETH_Oracle oracle = new ProETH_Oracle(0.5e18, 2e18, 36 hours);
 
         address vault = 0xa08e7B3F434b1b7B6c6F4e1569d26e29079ddb8B;
         address queue = 0x0A5c217C91A2DBF4600bB924333A33cD90A27eE4;

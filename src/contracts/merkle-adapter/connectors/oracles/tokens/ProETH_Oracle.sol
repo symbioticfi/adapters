@@ -4,9 +4,9 @@ pragma solidity ^0.8.28;
 
 import {MellowOracle} from "../MellowOracle.sol";
 
-/// @title proETH_Oracle
+/// @title ProETH_Oracle
 /// @notice Quotes one Ethereum ProETH share in wstETH with 1e18 precision.
-contract proETH_Oracle is MellowOracle {
+contract ProETH_Oracle is MellowOracle {
     /* CONSTANTS */
 
     address public constant TOKEN = 0x14d032b818a24F7D64DeB9287159bC063f07Ec7d;
