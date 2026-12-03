@@ -22,6 +22,23 @@ Centrifuge, Pareto, Hastra and the nine Lagoon vaults below already quote USDC. 
 
 Prices represent the source's published mark, not guaranteed liquidation proceeds. Lagoon/Centrifuge conversions and TBILL preview use NAV before future redemption fees; HYBOND uses the second value of `previewRedeem`, the gross amount before the express redemption fee. Midas keeps the configured execution feed, including its published markdown. Bounds, source choice and freshness windows must be reviewed when deploying each instance; the test's wide bounds are not production settings.
 
+## ProETH
+
+`MellowOracle` handles Mellow Core Vault reports. `ProETH_Oracle` binds the Ethereum product to wstETH and the [Mellow issuer Oracle](https://etherscan.io/address/0x3D2373E0BcA7cDC742C9889F81083fB76545CED6). Mellow's [instant redeem queue](https://etherscan.io/address/0x42235Cb9214eEEdBEd57a43f10BdF004C1C5AE07) computes raw assets as `shares * 1e18 / priceD18`. The adapter inverts this report and returns wstETH per whole share at 18 decimals. It rejects zero, suspicious, stale and future-dated reports and applies the deployment's price bounds.
+
+The mainnet fork test checks the vault bindings and rejects the suspicious report at block 26,545,325.
+
+The Ethereum oracle is `0xcA46c5799a690353544e10984DA543C0A84A471E`
+([Etherscan](https://etherscan.io/address/0xcA46c5799a690353544e10984DA543C0A84A471E#code),
+[Sourcify](https://repo.sourcify.dev/1/0xcA46c5799a690353544e10984DA543C0A84A471E)).
+It was deployed at block 26,551,459 in the [creation transaction](https://etherscan.io/tx/0x3dec3b4187ace28d2b5ce613a87ef7beb92314aefab0d35d27ce01253db3c711).
+The reference quote at block [26,551,390](https://etherscan.io/block/26551390) was
+`799566759191968113` wstETH per share at 18 decimals. The 25% and 350% price bounds are
+`199891689797992028` and `2798483657171888395`, with a 36-hour report age limit, matching the instant redeem queue.
+
+To enable ProETH in Liquid Lane, the registry owner registers the oracle for the P2P connector.
+The strategy account then adds ProETH to that connector with the same expected oracle.
+
 ## Verified mainnet inventory
 
 The source bindings and exact prices were captured at block **26354796** and are replayed by `OracleCoverageMainnetTest`. It deploys the actual oracle bytecode on the fork and checks 42 assets against their native issuer quotes and payment-asset bindings. fxLOOP is additionally checked at its own finalized reference block 26433989 by `FxLoopOracleMainnetTest`. USN and wYLDS are conversion dependencies, not purchase entries. Receipt-only claims are not ERC-20 purchase assets.
