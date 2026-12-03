@@ -24,7 +24,7 @@ Prices represent the source's published mark, not guaranteed liquidation proceed
 
 ## ProETH
 
-`MellowOracle` handles Mellow Core Vault reports. `ProETHOracle` binds the Ethereum product to wstETH and the [Mellow issuer Oracle](https://etherscan.io/address/0x3D2373E0BcA7cDC742C9889F81083fB76545CED6). Mellow's [redeem queue](https://etherscan.io/address/0x0A5c217C91A2DBF4600bB924333A33cD90A27eE4) computes raw assets as `shares * 1e18 / priceD18`. The adapter inverts this report and returns wstETH per whole share at 18 decimals. It rejects zero, suspicious, stale and future-dated reports and applies the deployment's price bounds. The wstETH deposit queue uses a 36-hour oracle age limit at the reviewed state.
+`MellowOracle` handles Mellow Core Vault reports. `proETH_Oracle` binds the Ethereum product to wstETH and the [Mellow issuer Oracle](https://etherscan.io/address/0x3D2373E0BcA7cDC742C9889F81083fB76545CED6). Mellow's [redeem queue](https://etherscan.io/address/0x0A5c217C91A2DBF4600bB924333A33cD90A27eE4) computes raw assets as `shares * 1e18 / priceD18`. The adapter inverts this report and returns wstETH per whole share at 18 decimals. It rejects zero, suspicious, stale and future-dated reports and applies the deployment's price bounds. The wstETH deposit queue uses a 36-hour oracle age limit at the reviewed state.
 
 The test replays the issuer report at block 26341397. At block 26530922, share supply was zero and the latest issuer report was already outside the 30-hour window. Production onboarding requires a fresh report, reviewed price bounds and an explicit connector registration.
 
