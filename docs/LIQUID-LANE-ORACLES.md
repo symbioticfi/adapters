@@ -47,6 +47,15 @@ from [Lido's Mellow issuer reports](https://docs.lido.fi/earn/deployment-contrac
 The Liquid Lane connector buys the share token. The strategy requests
 redemption separately and claims after the issuer funds the batch.
 
+- `EarnETH_Oracle` (wstETH) is `0x5f1313B64af69bdb20Af8F4abe5A0082fDdC936a`, deployed in block 26,551,988.
+  [Deployment transaction](https://etherscan.io/tx/0x713d33e920e3420c91b7b264730f97b4c75db508cf84f78c1b90af6846c5794e) · [Etherscan](https://etherscan.io/address/0x5f1313B64af69bdb20Af8F4abe5A0082fDdC936a#code) · [Sourcify](https://repo.sourcify.dev/1/0x5f1313B64af69bdb20Af8F4abe5A0082fDdC936a).
+- `EarnUSD_Oracle` (USDC) is `0x3bc7d547d756C0416dfDaDDe04E008A2bAe94A29`, deployed in block 26,551,989.
+  [Deployment transaction](https://etherscan.io/tx/0x0ea805af2c78a7e35e957fd7045714c72ea49368264a9ed664623138c505a5ac) · [Etherscan](https://etherscan.io/address/0x3bc7d547d756C0416dfDaDDe04E008A2bAe94A29#code) · [Sourcify](https://repo.sourcify.dev/1/0x3bc7d547d756C0416dfDaDDe04E008A2bAe94A29).
+
+Both deployments use a 36-hour report age limit and bounds of 25% to 350% of
+the issuer quotes at [block 26,551,902](https://etherscan.io/block/26551902).
+Register each oracle for the account before adding its token to a funded Liquid Lane connector.
+
 ## Verified mainnet inventory
 
 The source bindings and exact prices were captured at block **26354796** and are replayed by `OracleCoverageMainnetTest`. It deploys the actual oracle bytecode on the fork and checks 42 assets against their native issuer quotes and payment-asset bindings. fxLOOP is additionally checked at its own finalized reference block 26433989 by `FxLoopOracleMainnetTest`. USN and wYLDS are conversion dependencies, not purchase entries. Receipt-only claims are not ERC-20 purchase assets.
