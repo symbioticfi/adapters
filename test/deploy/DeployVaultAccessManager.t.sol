@@ -18,6 +18,8 @@ contract CreateXTarget {
 
 contract DeployVaultAccessManagerTest is Test {
     address internal constant VAULT = 0x491eFeD81DB47D208DB7a90A8a8d3a89821F91B5;
+    address internal constant TESTNET_VAULT = 0xb56F298aFd8f3f5d68d9b0e3A3D4771C40d516A6;
+    address internal constant TESTNET_MANAGER = 0xe3Ee59Fe857Fa32b572618AF05C75Dfae2964610;
     address internal admin = makeAddr("admin");
     address internal proxyAdminOwner = makeAddr("proxy admin");
     DeployVaultAccessManagerScript internal script;
@@ -63,6 +65,14 @@ contract DeployVaultAccessManagerTest is Test {
         assertEq(manager, script.predict(VAULT));
     }
 
+    function testDeploysOnEthereumSepolia() public {
+        _assertTestnetDeployment(11_155_111);
+    }
+
+    function testDeploysOnBaseSepolia() public {
+        _assertTestnetDeployment(84_532);
+    }
+
     function testDifferentVaultAndConfiguration() public {
         address secondVault = address(0x1234);
         address first = script.predict(VAULT);
@@ -78,7 +88,9 @@ contract DeployVaultAccessManagerTest is Test {
     }
 
     function testRejectsInvalidConfiguration() public {
-        vm.chainId(11_155_111);
+        vm.chainId(8453);
+        vm.expectRevert(DeployVaultAccessManagerScript.WrongChain.selector);
+        script.predict(VAULT);
         vm.expectRevert(DeployVaultAccessManagerScript.WrongChain.selector);
         script.run(VAULT, admin, proxyAdminOwner);
         vm.chainId(1);
@@ -91,5 +103,17 @@ contract DeployVaultAccessManagerTest is Test {
         vm.etch(VaultAccessManagerAddress.CREATE_X, "");
         vm.expectRevert(DeployVaultAccessManagerScript.InvalidDeployment.selector);
         script.run(VAULT, admin, proxyAdminOwner);
+    }
+
+    function _assertTestnetDeployment(uint256 chainId) private {
+        vm.chainId(chainId);
+        address deployer = VaultAccessManagerAddress.TESTNET_DEPLOYER;
+        vm.deal(deployer, 100 ether);
+        assertEq(script.predict(TESTNET_VAULT), TESTNET_MANAGER);
+        (address manager,) = script.run(TESTNET_VAULT, deployer, proxyAdminOwner);
+        assertEq(manager, TESTNET_MANAGER);
+        (bool active, uint32 delay) = AccessManagerUpgradeable(manager).hasRole(0, deployer);
+        assertTrue(active);
+        assertEq(delay, 0);
     }
 }
