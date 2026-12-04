@@ -27,7 +27,7 @@ contract VaultAccessManagerImplementation is AccessManagerUpgradeable {
 }
 
 /// @title DeployVaultAccessManagerScript
-/// @notice Deploys a mainnet vault's automation authority without configuring any executor roles.
+/// @notice Deploys a vault's automation authority on Ethereum mainnet, Ethereum Sepolia or Base Sepolia.
 contract DeployVaultAccessManagerScript is Script {
     error AlreadyDeployed();
     error InvalidAddress();
@@ -35,8 +35,8 @@ contract DeployVaultAccessManagerScript is Script {
     error WrongChain();
 
     /// @notice Return the deterministic automation authority for a vault.
-    function predict(address vault) public pure returns (address) {
-        return VaultAccessManagerAddress.predict(vault, VaultAccessManagerAddress.MAINNET_DEPLOYER);
+    function predict(address vault) public view returns (address) {
+        return VaultAccessManagerAddress.predict(vault, _deployer());
     }
 
     /// @notice Deploy an initialized AccessManager proxy for a vault.
@@ -44,17 +44,17 @@ contract DeployVaultAccessManagerScript is Script {
         public
         returns (address manager, address implementation)
     {
-        if (block.chainid != 1) revert WrongChain();
+        address deployer = _deployer();
         if (vault == address(0) || admin == address(0) || proxyAdminOwner == address(0)) revert InvalidAddress();
-        manager = predict(vault);
+        manager = VaultAccessManagerAddress.predict(vault, deployer);
         if (manager.code.length > 0) revert AlreadyDeployed();
         if (VaultAccessManagerAddress.CREATE_X.code.length == 0) revert InvalidDeployment();
 
-        vm.startBroadcast(VaultAccessManagerAddress.MAINNET_DEPLOYER);
+        vm.startBroadcast(deployer);
         implementation = address(new VaultAccessManagerImplementation());
         address deployed = ICreateXVaultAuthority(VaultAccessManagerAddress.CREATE_X)
             .deployCreate3(
-                VaultAccessManagerAddress.salt(vault, VaultAccessManagerAddress.MAINNET_DEPLOYER),
+                VaultAccessManagerAddress.salt(vault, deployer),
                 abi.encodePacked(
                     type(TransparentUpgradeableProxy).creationCode,
                     abi.encode(
@@ -68,5 +68,11 @@ contract DeployVaultAccessManagerScript is Script {
         console2.log("Vault", vault);
         console2.log("AccessManager", manager);
         console2.log("Implementation", implementation);
+    }
+
+    function _deployer() private view returns (address) {
+        if (block.chainid == 1) return VaultAccessManagerAddress.MAINNET_DEPLOYER;
+        if (block.chainid == 11_155_111 || block.chainid == 84_532) return VaultAccessManagerAddress.TESTNET_DEPLOYER;
+        revert WrongChain();
     }
 }
