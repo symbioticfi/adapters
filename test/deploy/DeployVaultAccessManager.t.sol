@@ -51,6 +51,21 @@ contract DeployVaultAccessManagerTest is Test {
         AccessManagerUpgradeable(manager).initialize(address(this));
     }
 
+    function testSingleArgRunAssignsMainnetDeployerAsAdminAndProxyAdminOwner() public {
+        address predicted = script.predict(VAULT);
+        (address manager, address implementation) = script.run(VAULT);
+        assertEq(manager, predicted);
+        (bool active,) = AccessManagerUpgradeable(manager).hasRole(0, VaultAccessManagerAddress.MAINNET_DEPLOYER);
+        assertTrue(active);
+        bytes32 implementationSlot = bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1);
+        bytes32 adminSlot = bytes32(uint256(keccak256("eip1967.proxy.admin")) - 1);
+        assertEq(address(uint160(uint256(vm.load(manager, implementationSlot)))), implementation);
+        assertEq(
+            ProxyAdmin(address(uint160(uint256(vm.load(manager, adminSlot))))).owner(),
+            VaultAccessManagerAddress.MAINNET_DEPLOYER
+        );
+    }
+
     function testCannotFrontRunProtectedVaultAddress() public {
         vm.prank(makeAddr("attacker"));
         address other = ICreateXVaultAuthority(VaultAccessManagerAddress.CREATE_X)

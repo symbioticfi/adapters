@@ -39,6 +39,11 @@ contract DeployVaultAccessManagerScript is Script {
         return VaultAccessManagerAddress.predict(vault, VaultAccessManagerAddress.MAINNET_DEPLOYER);
     }
 
+    /// @notice Deploy an initialized AccessManager proxy with the mainnet deployer as both admin and ProxyAdmin owner.
+    function run(address vault) public returns (address manager, address implementation) {
+        return run(vault, VaultAccessManagerAddress.MAINNET_DEPLOYER, VaultAccessManagerAddress.MAINNET_DEPLOYER);
+    }
+
     /// @notice Deploy an initialized AccessManager proxy for a vault.
     function run(address vault, address admin, address proxyAdminOwner)
         public
