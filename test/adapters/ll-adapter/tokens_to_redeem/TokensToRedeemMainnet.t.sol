@@ -91,10 +91,13 @@ contract TokensToRedeemMainnetTest is MGlobalDataFeedHelper {
     address internal constant AUTO = 0x997E2Efbce91D170B00EA402e35a66C887EE1da9;
     address internal constant CARRY_TRADE_USD_TRY_LEVERAGE = 0x2bf11d2E04Bc40daa95c24B8b90EC4F5c57Dd326;
     address internal constant CENTRIFUGE_ASYNC_MANAGER = 0xF48256AbDDf96EcDDc4B3DbD23E8C1921f9761Ae;
+    address internal constant CENTRIFUGE_ASYNC_MANAGER_V33 = 0x6Be399321C6c4Ea0C1446FA5bDC05DB4a01C3851;
     address internal constant CENTRIFUGE_HOOK_WARD_1 = 0x7Ed48C31f2fdC40d37407cBaBf0870B2b688368f;
     address internal constant CENTRIFUGE_HOOK_WARD_2 = 0xEC3582fcDc34078a4B7a8c75a5a3AE46f48525aB;
     address internal constant CENTRIFUGE_MANAGER_WARD = 0x7Ed48C31f2fdC40d37407cBaBf0870B2b688368f;
     address internal constant CENTRIFUGE_SPOKE = 0xEC3582fcDc34078a4B7a8c75a5a3AE46f48525aB;
+    address internal constant CENTRIFUGE_SPOKE_REGISTRY_V33 = 0x6a5FDE6D790993a3E5d07d7D05F1345354470F48;
+    address internal constant CENTRIFUGE_SPOKE_V33 = 0xFD45a51C54D9A5C96019a61664AD69480c52ee97;
     address internal constant COW_SWAP_SETTLEMENT = 0x9008D19f58AAbD9eD0D60971565AA8510560ab41;
     address internal constant COW_SWAP_VAULT_RELAYER = 0xC92E8bdf79f0507f65a392b0ab4667716BFE0110;
     address internal constant DECRDX = 0x9E2679eABFF131b8b1b48fF7566140794E0eEdc4;
@@ -552,52 +555,28 @@ contract TokensToRedeemMainnetTest is MGlobalDataFeedHelper {
     function _fulfillCentrifugeRedeemPart(address account, address asyncRedeemVault, uint256 shares, uint256 assets)
         internal
     {
-        uint64 poolId = IMainnetCentrifugeVault(asyncRedeemVault).poolId();
-        bytes16 scId = IMainnetCentrifugeVault(asyncRedeemVault).scId();
-        uint128 assetId = IMainnetCentrifugeSpoke(CENTRIFUGE_SPOKE).assetToId(USDC, 0);
+        IMainnetCentrifugeVault vault = IMainnetCentrifugeVault(asyncRedeemVault);
+        uint64 poolId = vault.poolId();
+        bytes16 scId = vault.scId();
+        address manager = vault.asyncRedeemManager();
+        bool migrated = manager == CENTRIFUGE_ASYNC_MANAGER_V33;
+        assertTrue(migrated || manager == CENTRIFUGE_ASYNC_MANAGER, "Unknown Centrifuge manager");
 
-        _fundCentrifugeEscrow(poolId, scId, assets);
-        _callbackCentrifugeRevoked(poolId, scId, assetId, shares, assets);
-        _callbackCentrifugeFulfilled(poolId, scId, assetId, account, shares, assets);
-    }
+        // v3.3 moved asset and price lookups to SpokeRegistry and escrow accounting to Spoke.
+        IMainnetCentrifugeSpoke registry =
+            IMainnetCentrifugeSpoke(migrated ? CENTRIFUGE_SPOKE_REGISTRY_V33 : CENTRIFUGE_SPOKE);
+        uint128 assetId = registry.assetToId(USDC, 0);
+        uint128 pricePoolPerShare = registry.pricePoolPerShare(poolId, scId, false);
+        address balanceSheet = migrated ? CENTRIFUGE_SPOKE_V33 : IMainnetCentrifugeAsyncManager(manager).balanceSheet();
+        _fundCentrifugeEscrow(balanceSheet, poolId, scId, assets);
 
-    function _fulfillCentrifugeRedeem(address account, address asyncRedeemVault, uint256 shares, uint256 assets)
-        internal
-    {
-        uint64 poolId = IMainnetCentrifugeVault(asyncRedeemVault).poolId();
-        bytes16 scId = IMainnetCentrifugeVault(asyncRedeemVault).scId();
-        uint128 assetId = IMainnetCentrifugeSpoke(CENTRIFUGE_SPOKE).assetToId(USDC, 0);
-
-        _fundCentrifugeEscrow(poolId, scId, assets);
-        _callbackCentrifugeRevoked(poolId, scId, assetId, shares, assets);
-        _callbackCentrifugeFulfilled(poolId, scId, assetId, account, shares, assets);
-
-        assertEq(IAsyncRedeemVault(asyncRedeemVault).pendingRedeemRequest(0, account), 0);
-        assertEq(IAsyncRedeemVault(asyncRedeemVault).maxWithdraw(account), assets);
-        assertGt(IAsyncRedeemVault(asyncRedeemVault).claimableRedeemRequest(0, account), 0);
-    }
-
-    function _callbackCentrifugeRevoked(uint64 poolId, bytes16 scId, uint128 assetId, uint256 shares, uint256 assets)
-        internal
-    {
-        uint128 pricePoolPerShare = IMainnetCentrifugeSpoke(CENTRIFUGE_SPOKE).pricePoolPerShare(poolId, scId, false);
         vm.prank(CENTRIFUGE_MANAGER_WARD);
-        IMainnetCentrifugeAsyncManager(CENTRIFUGE_ASYNC_MANAGER)
+        IMainnetCentrifugeAsyncManager(manager)
             .callback(
                 poolId, scId, assetId, abi.encodePacked(uint8(3), uint128(assets), uint128(shares), pricePoolPerShare)
             );
-    }
-
-    function _callbackCentrifugeFulfilled(
-        uint64 poolId,
-        bytes16 scId,
-        uint128 assetId,
-        address account,
-        uint256 shares,
-        uint256 assets
-    ) internal {
         vm.prank(CENTRIFUGE_MANAGER_WARD);
-        IMainnetCentrifugeAsyncManager(CENTRIFUGE_ASYNC_MANAGER)
+        IMainnetCentrifugeAsyncManager(manager)
             .callback(
                 poolId,
                 scId,
@@ -606,8 +585,17 @@ contract TokensToRedeemMainnetTest is MGlobalDataFeedHelper {
             );
     }
 
-    function _fundCentrifugeEscrow(uint64 poolId, bytes16 scId, uint256 assets) internal {
-        address balanceSheet = IMainnetCentrifugeAsyncManager(CENTRIFUGE_ASYNC_MANAGER).balanceSheet();
+    function _fulfillCentrifugeRedeem(address account, address asyncRedeemVault, uint256 shares, uint256 assets)
+        internal
+    {
+        _fulfillCentrifugeRedeemPart(account, asyncRedeemVault, shares, assets);
+
+        assertEq(IAsyncRedeemVault(asyncRedeemVault).pendingRedeemRequest(0, account), 0);
+        assertEq(IAsyncRedeemVault(asyncRedeemVault).maxWithdraw(account), assets);
+        assertGt(IAsyncRedeemVault(asyncRedeemVault).claimableRedeemRequest(0, account), 0);
+    }
+
+    function _fundCentrifugeEscrow(address balanceSheet, uint64 poolId, bytes16 scId, uint256 assets) internal {
         address poolEscrow = IMainnetCentrifugeBalanceSheet(balanceSheet).escrow(poolId);
         (uint128 total, uint128 reserved) = IMainnetCentrifugePoolEscrow(poolEscrow).holding(scId, USDC, 0);
         uint256 requiredTotal = uint256(reserved) + assets;
@@ -1173,6 +1161,8 @@ interface IMainnetCentrifugeTransferHook {
 }
 
 interface IMainnetCentrifugeVault {
+    function asyncRedeemManager() external view returns (address);
+
     function poolId() external view returns (uint64);
 
     function scId() external view returns (bytes16);
