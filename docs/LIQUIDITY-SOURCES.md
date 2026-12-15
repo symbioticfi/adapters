@@ -7,11 +7,11 @@ new ImmutableFactory(type(AaveV3Liquidity).creationCode);
 new ImmutableFactory(type(AaveV4Liquidity).creationCode);
 new ImmutableFactory(type(MorphoLiquidity).creationCode);
 new ImmutableFactory(type(EulerLiquidity).creationCode);
+new ImmutableFactory(type(LidoLendLiquidity).creationCode);
 // Then factory.create("") creates and registers an instance.
 ```
 
-Deploy only the sources a strategy uses. Because each contract covers one protocol, its
-every source exposes `liquidity`. The Aave queries assume the source account has no debt on the pool or Spoke.
+Deploy only the sources a strategy uses. Each reader exposes `liquidity`. The Aave queries assume the source account has no debt on the pool or Spoke.
 
 For a withdrawal funding source the builder sets `capacity.target` to the relevant instance
 and constructs `capacity.data` from the accepted strategy's pool, token and custody account.
@@ -23,6 +23,7 @@ and its executor role remain the authorization boundary.
 | `AaveV3Liquidity.liquidity(pool, asset, account)`      | Minimum of aToken balance and virtual underlying liquidity, matching `AaveV3Adapter`.                   |
 | `AaveV4Liquidity.liquidity(spoke, reserveId, account)` | Minimum of account supplied assets, Hub liquidity and Spoke added assets; no debt calculations.         |
 | `EulerLiquidity.liquidity(vault, account)`             | The Euler vault's native `maxWithdraw(account)` in underlying asset units.                              |
+| `LidoLendLiquidity.liquidity(controller, account)`     | The market controller's `maxWithdrawableAssets(account)` in loan token units.                           |
 | `MorphoLiquidity.liquidity(vault, account)`            | Fee-adjusted share value, exit gates and idle assets plus the single configured liquidity-adapter exit. |
 
 `MorphoLiquidity.liquidity(morpho, marketParams, account)` covers a direct Blue loan-supply position. It uses the same calculation as Morpho's `VaultV2LiquidityLib.morphoMarketAdapterLiquidity`: accrued market balances and fee dilution, downward-rounded supply shares, market supply minus borrowing, and the actual loan-token balance held by Morpho. The explicit account replaces the vault adapter as the source of supply shares. Both entry points share this arithmetic. The recipe consumes one scalar read; the helper reads the market once. The existing vault overload is unchanged.
@@ -31,7 +32,7 @@ Every successful response is one ABI-encoded `uint256` in the funding token's
 base units. Account arguments are explicit: the query caller is the RecipeExecutor,
 not the adapter. Direct Morpho Vault V1 funding sources are unsupported.
 
-For ordered funding, the Aave, Euler, Morpho Blue and Morpho Vault V2 queries accept a final `uint256 needed` argument:
+For ordered funding, each query accepts a final `uint256 needed` argument.
 
 ```solidity
 aaveV3.liquidity(pool, asset, account, needed);
@@ -39,6 +40,7 @@ aaveV4.liquidity(spoke, reserveId, account, needed);
 morpho.liquidity(vault, account, needed);
 morpho.liquidity(morphoSingleton, marketParams, account, needed);
 euler.liquidity(vault, account, needed);
+lidoLend.liquidity(controller, account, needed);
 ```
 
 These overloads return zero before any protocol read when `needed == 0`. Otherwise,
@@ -61,6 +63,10 @@ the amount a borrower can withdraw. Aave checks solvency and reserve status duri
 withdrawal. Aave V4 uses the Spoke's reserve identifier to resolve the Hub and Hub
 asset identifier. Native getters apply share conversion and rounding, and the cap
 uses the Hub's accounted liquidity.
+
+For Lido Lend, bind the controller registered for the selected market and the account
+holding the supply shares. The controller handles accrual, rounding, available market
+liquidity and pauses. This reader applies only to withdrawals of supplied loan tokens.
 
 Borrow amounts and withdrawals from collateral supporting debt are sized off-chain.
 Use an amount-sized recipe for those withdrawals. The approved `RecipeCapability`
@@ -86,13 +92,14 @@ recipes use inputs and approved guarded leaves instead of these capacity reads.
 Validation:
 
 ```sh
-FOUNDRY_DYNAMIC_TEST_LINKING=false forge test --match-contract '^LiquiditySourcesTest$'
+FOUNDRY_DYNAMIC_TEST_LINKING=false forge test --match-contract '^(LiquiditySources|LidoLendLiquidity)Test$'
 # ETH_RPC_URL must be supplied privately in the environment.
-FOUNDRY_DYNAMIC_TEST_LINKING=false forge test --match-contract LiquiditySourcesMainnetTest
+FOUNDRY_DYNAMIC_TEST_LINKING=false forge test --match-contract '^(LiquiditySources|LidoLendLiquidity)MainnetTest$'
 ```
 
 The Ethereum fork tests exercise Aave V3 and V4 withdrawals without debt and a
-Morpho V2 deposit and withdrawal through MerkleAccount. Unit and fuzz tests cover
+Morpho V2 deposit and withdrawal through MerkleAccount. A separate Lido Lend fork
+checks the WETH limit for an existing supplier at block 26,637,682. Unit and fuzz tests cover
 Aave liquidity bounds, Euler native withdrawal caps, Morpho V2's configured exit
 market, accrued interest, exit gates and failed reads.
 Borrow health-factor tests remain separate and do not depend on these liquidity sources.
@@ -112,3 +119,8 @@ immutable reader addresses until the owner publishes a replacement.
 Deploy the reader set with
 `script/deploy/merkle/DeployLiquidityReaders.s.sol:DeployLiquidityReaders`.
 The contracts are stateless and need no owner or initialization arguments.
+
+For an existing deployment, use
+`script/deploy/merkle/DeployLidoLendLiquidity.s.sol:DeployLidoLendLiquidity` to deploy
+only the Lido Lend reader. Record the verified address in `deployment.liquidity.lidoLend`
+before compiling recipes that use it. No mainnet address has been recorded yet.

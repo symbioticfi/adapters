@@ -32,6 +32,11 @@ Euler withdrawals use native `maxWithdraw`. Borrow sizing and withdrawal sizing
 for stricter curator health floors are off-chain calculations. Approved guarded
 leaves still enforce their actual health and balance conditions on-chain.
 
+`LidoLendLiquidity` calls the selected market controller's native
+[`maxWithdrawableAssets(account)`](https://github.com/lidofinance/lend-markets/blob/cfc464c641e7670794b3cac1aa486c2ec7df03a9/src/controllers/LidoLendMarketController.sol#L251-L258).
+The controller returns zero during a pause. Otherwise it limits the supplier's
+rounded-down asset balance to the market's unborrowed supply after accrual.
+
 ## Direct Morpho Blue liquidity
 
 `MorphoLiquidity.liquidity(morpho, marketParams, account)` passes the native account supply shares into the exact market arithmetic extracted from the pinned `VaultV2LiquidityLib.morphoMarketAdapterLiquidity` above. The existing adapter path passes its own supply shares to the same function. No interest, fee, virtual-share, rounding or token-balance formula is changed. The explicit `(protocol, position, account)` argument order matches the Aave liquidity helpers.

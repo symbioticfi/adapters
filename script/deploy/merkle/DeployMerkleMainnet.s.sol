@@ -13,6 +13,7 @@ import {
 import {AaveV3Liquidity} from "src/contracts/merkle-adapter/automations/liquidity/AaveV3Liquidity.sol";
 import {AaveV4Liquidity} from "src/contracts/merkle-adapter/automations/liquidity/AaveV4Liquidity.sol";
 import {EulerLiquidity} from "src/contracts/merkle-adapter/automations/liquidity/EulerLiquidity.sol";
+import {LidoLendLiquidity} from "src/contracts/merkle-adapter/automations/liquidity/LidoLendLiquidity.sol";
 import {MorphoLiquidity} from "src/contracts/merkle-adapter/automations/liquidity/MorphoLiquidity.sol";
 import {RecipeCapability} from "src/contracts/merkle-adapter/capabilities/RecipeCapability.sol";
 import {ThreeFPolicy} from "src/contracts/merkle-adapter/capabilities/policies/ThreeFPolicy.sol";
@@ -39,7 +40,7 @@ contract DeployMerkleMainnetScript is DeployMerkleBase {
         address oracleRegistry;
         address connectorImplementation;
         address[3] healthFactors;
-        address[4] liquidity;
+        address[5] liquidity;
     }
 
     error InvalidMainnetDependency();
@@ -81,7 +82,8 @@ contract DeployMerkleMainnetScript is DeployMerkleBase {
             address(new AaveV3Liquidity()),
             address(new AaveV4Liquidity()),
             address(new MorphoLiquidity()),
-            address(new EulerLiquidity())
+            address(new EulerLiquidity()),
+            address(new LidoLendLiquidity())
         ];
         infrastructure.policyFactory = address(new MigratablesFactory(_scriptOwner()));
         MigratablesFactory(infrastructure.policyFactory)
@@ -141,6 +143,7 @@ contract DeployMerkleMainnetScript is DeployMerkleBase {
         vm.serializeAddress("liquidity", "morpho", infrastructure.liquidity[2]);
         vm.serializeAddress("liquidity", "morphoBlue", infrastructure.liquidity[2]);
         vm.serializeAddress("liquidity", "euler", infrastructure.liquidity[3]);
+        vm.serializeAddress("liquidity", "lidoLend", infrastructure.liquidity[4]);
         string memory liquidity = vm.serializeBool("liquidity", "capped", true);
         vm.serializeAddress("threef", "policyFactory", infrastructure.policyFactory);
         string memory threeF = vm.serializeAddress("threef", "requestsFactory", THREE_F_REQUESTS_FACTORY);

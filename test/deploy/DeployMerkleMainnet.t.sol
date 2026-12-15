@@ -4,6 +4,7 @@ pragma solidity ^0.8.18;
 import {DeployMerkleMainnetScript} from "script/deploy/merkle/DeployMerkleMainnet.s.sol";
 import {OfficialCRE} from "script/deploy/merkle/OfficialCRE.sol";
 import {IDeployMerkleAdapter} from "script/deploy/adapters/interfaces/IDeployMerkleAdapter.sol";
+import {LidoLendLiquidity} from "src/contracts/merkle-adapter/automations/liquidity/LidoLendLiquidity.sol";
 import {ThreeFPolicy} from "src/contracts/merkle-adapter/capabilities/policies/ThreeFPolicy.sol";
 import {RecipeCapability} from "src/contracts/merkle-adapter/capabilities/RecipeCapability.sol";
 import {LiquidLaneConnector} from "src/contracts/merkle-adapter/connectors/LiquidLaneConnector.sol";
@@ -88,6 +89,7 @@ contract DeployOfficialMerkleTest is Test {
         assertEq(vm.parseJsonAddress(json, ".registriesOwner"), _registriesOwner);
         address capability = vm.parseJsonAddress(json, ".deployment.recipeCapability");
         assertEq(capability.code, type(RecipeCapability).runtimeCode);
+        assertEq(vm.parseJsonAddress(json, ".deployment.liquidity.lidoLend").code, type(LidoLendLiquidity).runtimeCode);
         assertFalse(vm.keyExistsJson(json, ".recipeCapabilityFactory"));
         assertFalse(vm.keyExistsJson(json, ".deployment.claimReadiness"));
         assertEq(vm.parseJsonAddress(json, ".deployment.liquidLane.connectorFactory"), _llFactory);
