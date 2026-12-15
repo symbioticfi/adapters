@@ -9,9 +9,36 @@ interface IInfiniFiGateway {
     /* FUNCTIONS */
 
     /**
+     * @notice Returns the current address registered under the given protocol identifier.
+     */
+    function getAddress(string calldata name) external view returns (address);
+
+    /**
+     * @notice Mints iUSD for the recipient using USDC from the caller.
+     * @return receipts The amount of iUSD minted.
+     */
+    function mint(address to, uint256 assets) external returns (uint256 receipts);
+
+    /**
+     * @notice Mints and locks iUSD using USDC from the caller.
+     * @return receipts The iUSD deposited into the lock, before conversion into liUSD shares.
+     */
+    function mintAndLock(address to, uint256 assets, uint32 unwindingEpochs) external returns (uint256 receipts);
+
+    /**
+     * @notice Locks the caller's iUSD in the selected bucket and mints liUSD shares to the recipient.
+     */
+    function createPosition(uint256 amount, uint32 unwindingEpochs, address recipient) external;
+
+    /**
+     * @notice Claims the caller's funded redemption proceeds in USDC.
+     */
+    function claimRedemption() external;
+
+    /**
      * @notice Redeems iUSD for the underlying asset at the protocol oracle rate.
-     * @dev Pulls iUSD from the caller. Pays instantly when the redeem controller holds idle
-     * liquidity and its queue is empty, otherwise enqueues a FIFO redemption ticket for `to`
+     * @dev Pulls iUSD from the caller. Pays instantly if the queue is empty and the controller
+     * holds or can source sufficient liquidity. Otherwise enqueues the unpaid amount for `to`
      * and returns less than the full value (0 when fully enqueued). Reverts while protocol
      * losses are unaccrued.
      * @param to The asset recipient and queue ticket beneficiary.

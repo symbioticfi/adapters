@@ -1,17 +1,17 @@
 # Recipe post-swap redemption matrix
 
 At Ethereum block **26,005,394**, the [mainnet fork suite](../test/adapters/merkle-adapter/RecipeRedemptionsMainnet.t.sol)
-defines **53 tests: 50 token paths and three expected atomic rejections**.
-The matrix covers 51 tokens. bEQTY remains blocked by issuer enrollment; the two
-additional rejection cases cover fresh sUSD3 cooldown initiation and Spiko's
-currently unregistered SPKCC/USDC output route.
+defines **62 tests across 56 tokens**. These cover 55 purchase and redemption paths,
+three existing rejection cases (bEQTY enrollment, fresh sUSD3 cooldown and SPKCC/USDC)
+and four additional InfiniFi cases for combined minting and locking, restricted
+transfers, pending losses and queued payouts.
 
 Each successful path runs the production RecipeExecutor, MerkleAdapter and
 LiquidLaneConnector with actual Merkle proofs and leaf roles. After the swap,
 the post-action batch consumes exactly the incoming RWA amount while preserving
 the account's prior RWA balance. This checks consumption of the swapped token.
-For asynchronous paths, the asserted result is a request, receipt or escrow
-transfer; later issuer processing and final payout are not exercised.
+Most asynchronous paths stop at a request, receipt or escrow transfer.
+The InfiniFi cases continue through withdrawal and USDC settlement.
 
 ## Calls and observed results
 
@@ -32,7 +32,7 @@ must match that exact sequence; the solver supplies amounts and proofs.
 | **Noon:** sUSN                                                                                                                                                                                                                                           | `redeem(a, withdrawalHandler, account)`                                                        | Positive, unclaimed withdrawal request belonging to the account.                                                        | The receiver must be the issuer's withdrawal handler for this path.                                                                                                                                             |
 | **3Jane:** USD3                                                                                                                                                                                                                                          | `redeem(a, account, account)`                                                                  | Native USDC proceeds reach the account.                                                                                 | Live issuer redemption capacity; amount uses the token's six decimals.                                                                                                                                          |
 | **3Jane:** sUSD3                                                                                                                                                                                                                                         | `redeem(a, account, account)`                                                                  | USD3 proceeds reach the account; cooled shares decrease by exactly `a`.                                                 | Preexisting, matured cooldown capacity within its withdrawal window, with `a = maxRedeem(account)`. See the cooldown explanation below.                                                                         |
-| **InfiniFi (2):** liUSD-4w, liUSD-13w                                                                                                                                                                                                                    | Token `approve(gateway, a)` → gateway `startUnwinding(a, epochs)`                              | Positive account balance in the unwinding module.                                                                       | The correct lock duration: 4 or 13 epochs. Subsequent unwinding and payout are not exercised.                                                                                                                   |
+| **InfiniFi (7)** iUSD and liUSD for 1, 2, 4, 6, 8 and 13 weeks                                                                                                                                                                                           | Approve gateway, then `redeem(account, a, minAssetsOut)` or `startUnwinding(a, epochs)`        | Immediate USDC, or withdrawal into iUSD followed by redemption. Separate FIFO test covers two claims.                   | Unrestricted sender, correct bucket, matured position and no unapplied losses.                                                                                                                                  |
 | **Lido:** wstETH                                                                                                                                                                                                                                         | `approve(queue, a)` → queue `requestWithdrawalsWstETH([a], account)`                           | One account-owned withdrawal request with positive stETH amount, not claimed.                                           | Queue request bounds and available request path.                                                                                                                                                                |
 | **Ether.fi:** weETH                                                                                                                                                                                                                                      | `unwrap(a)` → eETH `approve(pool, output)` → pool `requestWithdraw(account, output)`           | Account receives one withdrawal NFT.                                                                                    | `output = getEETHByWeETH(a)`; account must implement the ERC-721 receiver callback.                                                                                                                             |
 | **OpenEden:** HYBOND                                                                                                                                                                                                                                     | `approve(express, a)` → express `requestRedeem(account, a)`                                    | Pending redeem amount equals `a`.                                                                                       | Authorized KYC operator enrolls both connector and account; `a` meets `redeemMinimum()`.                                                                                                                        |
@@ -50,20 +50,51 @@ checked against the actual selection. mBASIS has no registered output at this
 block, so its test explicitly adds USDC before requesting redemption. No Midas
 test demonstrates delivery of the requested output asset.
 
+## InfiniFi settlement
+
+The [gateway](https://etherscan.io/address/0x3f04b65Ddbd87f9CE0A2e7Eb24d80e7fb87625b5#readProxyContract)
+pulls approved tokens from the caller. The account receives its own mints and payouts.
+Each stage runs through RecipeExecutor with approved leaves and fresh proofs.
+
+1. Mint with `mint(account, usdcAmount)`. Optionally approve iUSD and call
+   `createPosition(iusdAmount, epochs, account)`. The combined `mintAndLock` returns
+   the iUSD amount deposited, so measure newly issued liUSD by its balance change.
+2. For locked shares, approve only the purchased amount and call `startUnwinding(shares, epochs)`.
+   Check `transferRestrictions(sender) <= block.timestamp` for each transfer, including the
+   account's transfer into the gateway. An active restriction rolls back the swap and unwind.
+3. Persist the account and the transaction's block timestamp. The [unwinding module](https://etherscan.io/address/0x7092A43aE5407666C78dBEA657a1891f42b3dFcc#code)
+   permits only one start per account per second across all buckets. Each duration begins at the next
+   weekly epoch (Sunday 00:00 UTC). Read `balanceOf(account, start)` for current iUSD value.
+   On maturity call `withdraw(start)` and measure actual iUSD received.
+4. For iUSD, call `redeem(account, amount, minAssetsOut)` after approval. The minimum applies
+   only to the instant USDC payment. Allow zero only when queueing is acceptable. An empty queue
+   can pay in full or in part. A nonempty queue defers the entire payment. Unapplied losses
+   block both withdrawal and redemption.
+5. The [redeem controller](https://etherscan.io/address/0xCb1747E89a43DEdcF4A2b831a0D94859EFeC7601#code)
+   funds queued iUSD in FIFO order. `userPendingClaims(account)` is funded USDC.
+   Use `claimRedemption()` from the same account to collect it. The queue can still contain
+   unfunded iUSD after a claim. Reconcile the account's cash delta separately from outstanding requests.
+
 ## Fork setup and limits
 
 The fork uses deployed mainnet token and issuer contracts. **Issuer calls and
 their return values are not mocked.** The test deploys the account and connector
 through their production factories, but uses local vault, delegator, registry
-and NAV-oracle fixtures. LiquidLane pricing is a fixed `1e18` test oracle. Funding
-and RWA balances are seeded with Foundry `deal`; packed Centrifuge balances use
-`vm.store`. Each normal success retains seven preexisting RWA base units and
-pays one USDC base unit to the swap recipient. These fixtures establish call and
-balance compatibility, not production prices, available inventory or economic
-redemption capacity.
+and NAV-oracle fixtures. InfiniFi uses [the seven connector oracles](LIQUID-LANE-ORACLES.md#infinifi)
+and mints the purchased inventory from seeded USDC. Other cases use a fixed `1e18`
+price and seeded inventory. Each normal success retains seven preexisting RWA
+base units and pays the quoted USDC to the swap recipient. Packed Centrifuge
+balances use `vm.store`. The fixture establishes call and balance compatibility
+under the tested conditions.
 
 Issuer setup is explicit and runs only on the fork:
 
+- **InfiniFi** uses the real gateway, tokens, controllers and loss checks. Advancing fork time to
+  maturity leaves a farm's external USDC/USD report stale. The tests mock only that Chainlink
+  round's timestamps, retaining the captured price. They do not simulate future yield distributions.
+  The queue test impersonates a pause-role holder to pause the liquidity hook, then a farm manager
+  to fund two tickets in two installments with seeded USDC. The rejection tests impersonate the
+  allocation voter to restrict the account, or increase iUSD supply without backing on the fork.
 - **Midas:** real administrators grant applicable greenlist and pause roles,
   unpause the vault or `redeemRequest` where necessary, and rewind the timestamp
   into the existing feed's healthy interval when its read is stale. Historical

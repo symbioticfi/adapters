@@ -22,6 +22,36 @@ Centrifuge, Pareto, Hastra and the nine Lagoon vaults below already quote USDC. 
 
 Prices represent the source's published mark, not guaranteed liquidation proceeds. Lagoon/Centrifuge conversions and TBILL preview use NAV before future redemption fees; HYBOND uses the second value of `previewRedeem`, the gross amount before the express redemption fee. Midas keeps the configured execution feed, including its published markdown. Bounds, source choice and freshness windows must be reviewed when deploying each instance; the test's wide bounds are not production settings.
 
+## InfiniFi
+
+The seven Ethereum oracles quote USDC per whole 18-decimal token. At [block 26,637,318](https://etherscan.io/block/26637318),
+the [gateway](https://etherscan.io/address/0x3f04b65Ddbd87f9CE0A2e7Eb24d80e7fb87625b5#readProxyContract)
+identified the iUSD receipt, USDC, the [locking controller](https://etherscan.io/address/0x1d95cC100D6Cd9C7BbDbD7Cb328d99b3D6037fF7#code)
+and the [redemption controller](https://etherscan.io/address/0xCb1747E89a43DEdcF4A2b831a0D94859EFeC7601#code).
+The contracts check the configured pair and the active controller bindings on each read.
+Locked quotes also verify `shareToken(epochs)` against the purchased token.
+
+| Asset                                                                              | Oracle            | Reference price (1e18) |
+| ---------------------------------------------------------------------------------- | ----------------- | ---------------------- |
+| [iUSD](https://etherscan.io/token/0x48f9e38f3070ad8945dfeae3fa70987722e3d89c)      | `iUSD_Oracle`     | `1000000000000000000`  |
+| [liUSD-1w](https://etherscan.io/token/0x12b004719fb632f1e7c010c6f5d6009fb4258442)  | `liUSD1w_Oracle`  | `1218033879628439240`  |
+| [liUSD-2w](https://etherscan.io/token/0xf1839becaf586814d022f16cdb3504ff8d8ff361)  | `liUSD2w_Oracle`  | `1222225920925680335`  |
+| [liUSD-4w](https://etherscan.io/token/0x66bcf6151d5558afb47c38b20663589843156078)  | `liUSD4w_Oracle`  | `1241718562351085653`  |
+| [liUSD-6w](https://etherscan.io/token/0xb06cc4548febff3d66a680f9c516381c79bc9707)  | `liUSD6w_Oracle`  | `1250599759266466431`  |
+| [liUSD-8w](https://etherscan.io/token/0xf68b95b7e851170c0e5123a3249dd1ca46215085)  | `liUSD8w_Oracle`  | `1260643693918560060`  |
+| [liUSD-13w](https://etherscan.io/token/0xbd3f9814eb946e617f1d774a6762cdbec0bf087a) | `liUSD13w_Oracle` | `1273809178486310001`  |
+
+For iUSD the receipt amount is `1e18`. For liUSD it is `exchangeRate(epochs)`, including
+accrued rewards and losses. The oracle computes `floor(receipts * receiptToAsset(1e18) / 1e6)`.
+The issuer already rounds its conversion ratio to raw USDC per iUSD. Applying that ratio
+to the 18-decimal lock rate avoids rounding each share to six decimals before scaling the trade.
+
+An empty bucket, a zero or out-of-range quote, or a negative `unaccruedYield()` prevents pricing.
+The loss check uses the gateway's current yield-sharing contract and reads the underlying farms.
+At the reference block, cold iUSD and liUSD-4w reads in the recipe tests used about 1.13M and
+1.15M gas respectively. Allow for variation as the farms change. A valid quote does not imply
+transfer eligibility or immediate USDC availability. See [InfiniFi settlement](RECIPE-REDEMPTIONS.md#infinifi-settlement).
+
 ## ProETH
 
 `MellowOracle` handles Mellow Core Vault reports. `ProETH_Oracle` binds the Ethereum product to wstETH and the [Mellow issuer Oracle](https://etherscan.io/address/0x3D2373E0BcA7cDC742C9889F81083fB76545CED6). Mellow's [instant redeem queue](https://etherscan.io/address/0x42235Cb9214eEEdBEd57a43f10BdF004C1C5AE07) computes raw assets as `shares * 1e18 / priceD18`. The adapter inverts this report and returns wstETH per whole share at 18 decimals. It rejects zero, suspicious, stale and future-dated reports and applies the deployment's price bounds.

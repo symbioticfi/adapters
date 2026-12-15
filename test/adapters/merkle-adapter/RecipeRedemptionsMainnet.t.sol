@@ -18,6 +18,16 @@ import {IERC7575Share} from "src/interfaces/ll-adapter/IERC7575Share.sol";
 import {IEtherFiLiquidityPool} from "src/interfaces/ll-adapter/etherfi/IEtherFiLiquidityPool.sol";
 import {IFigureYieldVault} from "src/interfaces/ll-adapter/figure/IFigureYieldVault.sol";
 import {IInfiniFiGateway} from "src/interfaces/ll-adapter/infinifi/IInfiniFiGateway.sol";
+import {IInfiniFiLockedPositionToken} from "src/interfaces/ll-adapter/infinifi/IInfiniFiLockedPositionToken.sol";
+import {IInfiniFiLockingController} from "src/interfaces/ll-adapter/infinifi/IInfiniFiLockingController.sol";
+import {
+    IInfiniFiOracle,
+    INFINIFI_GATEWAY,
+    INFINIFI_IUSD,
+    INFINIFI_LOCKING as LOCKING,
+    INFINIFI_REDEMPTION as REDEMPTION
+} from "src/interfaces/merkle-adapter/connectors/oracles/IInfiniFiOracle.sol";
+import {IInfiniFiRedeemController} from "src/interfaces/ll-adapter/infinifi/IInfiniFiRedeemController.sol";
 import {IInfiniFiUnwindingModule} from "src/interfaces/ll-adapter/infinifi/IInfiniFiUnwindingModule.sol";
 import {ILidoWithdrawalQueue} from "src/interfaces/ll-adapter/lido/ILidoWithdrawalQueue.sol";
 import {ILiquidLaneConnector} from "src/interfaces/merkle-adapter/connectors/ILiquidLaneConnector.sol";
@@ -70,7 +80,7 @@ import {createMerkleAccountFactory} from "test/helpers/MerkleAccountFactory.sol"
 import {merkleAdapterInitParams} from "test/helpers/MerkleInitialization.sol";
 
 /// @dev Real mainnet token/issuer calls through RecipeExecutor, MerkleAdapter and LiquidLaneConnector.
-/// Funding balances are seeded, and vault/NAV/connector pricing are test fixtures. Issuer calls are
+/// Funding and vault/NAV are fixtures. InfiniFi uses its real connector oracles. Issuer calls are
 /// never mocked. Tests that enroll fresh contracts impersonate the real issuer administrator on
 /// the fork; these tests establish calldata compatibility, not permissionless production access.
 contract RecipeRedemptionsMainnetTest is Test {
@@ -83,6 +93,7 @@ contract RecipeRedemptionsMainnetTest is Test {
     uint256 internal _redeem;
     uint256 internal _recipeLength;
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    address internal constant UNWINDING = 0x7092A43aE5407666C78dBEA657a1891f42b3dFcc;
     address internal constant SUSN = 0xE24a3DC889621612422A64E6388927901608B91D;
     address internal constant SUSD3 = 0xf689555121e529Ff0463e191F9Bd9d1E496164a7;
     address internal constant USD3 = 0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc;
@@ -453,12 +464,117 @@ contract RecipeRedemptionsMainnetTest is Test {
         assertEq(cooledAfter, cooledBefore - redeemable);
     }
 
+    function test_Mainnet_iUSD() public {
+        uint256 amount = _infinifiMint(INFINIFI_IUSD, 0);
+        uint256 assets = IInfiniFiRedeemController(REDEMPTION).receiptToAsset(amount);
+        _execute(INFINIFI_IUSD, amount, _infinifiRedeem(amount, assets));
+        assertEq(IERC20(USDC).balanceOf(account), assets);
+        assertEq(fundingAmount, assets);
+        assertEq(IERC20(INFINIFI_IUSD).allowance(account, INFINIFI_GATEWAY), 0);
+    }
+
+    function test_Mainnet_liUSD1w() public {
+        _infinifi(1);
+    }
+
+    function test_Mainnet_liUSD2w() public {
+        _infinifi(2);
+    }
+
     function test_Mainnet_liUSD4w() public {
-        _infinifi(0x66bCF6151D5558AfB47c38B20663589843156078, 4);
+        _infinifi(4);
+    }
+
+    function test_Mainnet_liUSD6w() public {
+        _infinifi(6);
+    }
+
+    function test_Mainnet_liUSD8w() public {
+        _infinifi(8);
     }
 
     function test_Mainnet_liUSD13w() public {
-        _infinifi(0xbd3f9814eB946E617f1d774A6762cDbec0bf087A, 13);
+        _infinifi(13);
+    }
+
+    function test_Mainnet_liUSDMintAndLock() public {
+        address token = IInfiniFiLockingController(LOCKING).shareToken(4);
+        deal(USDC, account, 100e6);
+        IMerkleAccount.Action[] memory actions = new IMerkleAccount.Action[](2);
+        actions[0] = _action(USDC, abi.encodeCall(IERC20.approve, (INFINIFI_GATEWAY, 100e6)));
+        actions[1] = _action(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.mintAndLock, (account, 100e6, 4)));
+        _runActions(actions);
+        assertEq(IERC20(USDC).balanceOf(account), 0);
+        assertEq(IERC20(USDC).allowance(account, INFINIFI_GATEWAY), 0);
+        assertEq(IERC20(INFINIFI_IUSD).balanceOf(account), 0);
+        uint256 shares = IERC20(token).balanceOf(account);
+        assertApproxEqAbs(shares * IInfiniFiLockingController(LOCKING).exchangeRate(4) / 1e18, 100 ether, 100);
+    }
+
+    function test_Mainnet_liUSDRestrictedSenderRevertsAtomically() public {
+        address token = IInfiniFiLockingController(LOCKING).shareToken(4);
+        uint256 amount = _infinifiMint(token, 4);
+        IMerkleAccount.Action[] memory posts = _infinifiUnwind(token, amount, 4);
+        IMerkleAccount.Action[] memory actions = _prepare(token, amount, posts);
+        vm.prank(IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("allocationVoting"));
+        IInfiniFiRestriction(token).restrictTransferUntilNextEpoch(account);
+        uint256 unlock = IInfiniFiLockedPositionToken(token).transferRestrictions(account);
+        assertGt(unlock, block.timestamp);
+        vm.expectRevert(abi.encodeWithSignature("TransferRestrictedUntil(address,uint256)", account, unlock));
+        _runRecipe(actions, posts);
+        assertEq(IERC20(token).balanceOf(lane), amount);
+        assertEq(IERC20(token).balanceOf(account), 7);
+        assertEq(IERC20(USDC).balanceOf(recipient), 0);
+        assertEq(IInfiniFiUnwindingModule(UNWINDING).balanceOf(account, block.timestamp), 0);
+    }
+
+    function test_Mainnet_iUSDPendingLossBlocksQuoteAndRedeem() public {
+        uint256 amount = _infinifiMint(INFINIFI_IUSD, 0);
+        // Increase outstanding liabilities without adding backing on the fork.
+        deal(INFINIFI_IUSD, address(this), 1_000_000 ether, true);
+        vm.expectRevert(IInfiniFiOracle.PendingLossesUnapplied.selector);
+        LiquidLaneConnector(lane).getAmountOut(INFINIFI_IUSD, amount);
+        IERC20(INFINIFI_IUSD).approve(INFINIFI_GATEWAY, amount);
+        vm.expectRevert(IInfiniFiOracle.PendingLossesUnapplied.selector);
+        IInfiniFiGateway(INFINIFI_GATEWAY).redeem(address(this), amount, 0);
+    }
+
+    function test_Mainnet_iUSDPartialPaymentAndQueueClaims() public {
+        uint256 amount = _infinifiMint(INFINIFI_IUSD, 0);
+        deal(USDC, address(this), 25e6);
+        IERC20(USDC).approve(INFINIFI_GATEWAY, 25e6);
+        IInfiniFiGateway(INFINIFI_GATEWAY).mint(address(this), 25e6);
+
+        address core = IInfiniFiFunding(REDEMPTION).core();
+        address hook = IInfiniFiFunding(REDEMPTION).beforeRedeemHook();
+        // Stop automatic farm withdrawals to force the real controller to enqueue the unpaid balance.
+        vm.prank(IAccessControlEnumerable(core).getRoleMember(keccak256("PAUSE"), 0));
+        IInfiniFiFunding(hook).pause();
+        uint256 instant = IInfiniFiFunding(REDEMPTION).liquidity();
+        assertGt(instant, 0);
+        assertLt(instant, 50e6);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).queueLength(), 0);
+        _execute(INFINIFI_IUSD, amount, _infinifiRedeem(amount, 0));
+        assertEq(IERC20(USDC).balanceOf(account), instant);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).queueLength(), 1);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).totalEnqueuedRedemptions(), amount - instant * 1e12);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).userPendingClaims(account), 0);
+
+        // With an open ticket the second redemption queues in full, with no instant cash.
+        IERC20(INFINIFI_IUSD).transfer(account, 25 ether);
+        _runActions(_infinifiRedeem(25 ether, 0));
+        assertEq(IERC20(USDC).balanceOf(account), instant);
+        assertEq(IERC20(INFINIFI_IUSD).balanceOf(account), 7);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).queueLength(), 2);
+
+        uint256 outstanding = IInfiniFiRedeemController(REDEMPTION).receiptToAsset(amount) - instant + 25e6;
+        address manager = IAccessControlEnumerable(core).getRoleMember(keccak256("FARM_MANAGER"), 0);
+        _infinifiFundAndClaim(manager, 10e6);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).queueLength(), 2);
+        _infinifiFundAndClaim(manager, outstanding - 10e6);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).queueLength(), 0);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).totalEnqueuedRedemptions(), 0);
+        assertEq(IERC20(USDC).balanceOf(account), instant + outstanding);
     }
 
     function test_Mainnet_wstETH() public {
@@ -674,7 +790,7 @@ contract RecipeRedemptionsMainnetTest is Test {
         vm.stopPrank();
         address compliance = IDSServiceConsumer(token).getDSService(8);
         address config = IDSServiceConsumer(compliance).getDSService(256);
-        uint256 originalTime = block.timestamp;
+        uint256 originalTime = vm.getBlockTimestamp();
         vm.warp(originalTime - IDSComplianceConfigurationService(config).getUSLockPeriod() - 1);
         vm.startPrank(admin);
         IDSecuritizeToken(token).issueTokens(lane, amount);
@@ -697,15 +813,111 @@ contract RecipeRedemptionsMainnetTest is Test {
         assertGt(assets, 0);
     }
 
-    function _infinifi(address token, uint32 epochs) internal {
-        address gateway = 0x3f04b65Ddbd87f9CE0A2e7Eb24d80e7fb87625b5;
-        address module = 0x7092A43aE5407666C78dBEA657a1891f42b3dFcc;
-        _configure(token, 1 ether);
-        IMerkleAccount.Action[] memory posts = new IMerkleAccount.Action[](2);
-        posts[0] = _action(token, abi.encodeCall(IERC20.approve, (gateway, 1 ether)));
-        posts[1] = _action(gateway, abi.encodeCall(IInfiniFiGateway.startUnwinding, (1 ether, epochs)));
-        _execute(token, 1 ether, posts);
-        assertGt(IInfiniFiUnwindingModule(module).balanceOf(account, block.timestamp), 0);
+    function _infinifiMint(address token, uint32 epochs) internal returns (uint256 amount) {
+        assertEq(IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("USDC"), USDC);
+        assertEq(IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("redeemController"), REDEMPTION);
+        assertEq(IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("lockingController"), LOCKING);
+        assertEq(IInfiniFiLockingController(LOCKING).unwindingModule(), UNWINDING);
+        assertEq(IERC20Metadata(token).decimals(), 18);
+        string memory name = epochs == 0 ? "iUSD_Oracle" : string.concat("liUSD", vm.toString(epochs), "w_Oracle");
+        address oracle = deployCode(string.concat(name, ".sol:", name));
+        assertEq(IInfiniFiOracle(oracle).TOKEN_TO_REDEEM(), token);
+        assertEq(IInfiniFiOracle(oracle).UNWINDING_EPOCHS(), epochs);
+        _configureLane(token, oracle);
+
+        // Create the purchased inventory with real issuer calls, leaving seven units in the account as before.
+        deal(USDC, account, 100e6);
+        IMerkleAccount.Action[] memory actions = new IMerkleAccount.Action[](2);
+        actions[0] = _action(USDC, abi.encodeCall(IERC20.approve, (INFINIFI_GATEWAY, 100e6)));
+        actions[1] = _action(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.mint, (account, 100e6)));
+        _runActions(actions);
+        assertEq(IERC20(INFINIFI_IUSD).balanceOf(account), 100 ether);
+        if (epochs > 0) {
+            actions[0] = _action(INFINIFI_IUSD, abi.encodeCall(IERC20.approve, (INFINIFI_GATEWAY, 100 ether)));
+            actions[1] = _action(
+                INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.createPosition, (100 ether, epochs, account))
+            );
+            _runActions(actions);
+            assertEq(IERC20(INFINIFI_IUSD).balanceOf(account), 0);
+            assertEq(IInfiniFiLockedPositionToken(token).transferRestrictions(account), 0);
+        }
+        amount = IERC20(token).balanceOf(account) - 7;
+        vm.prank(account);
+        IERC20(token).transfer(lane, amount);
+    }
+
+    function _infinifi(uint32 epochs) internal {
+        address token = IInfiniFiLockingController(LOCKING).shareToken(epochs);
+        uint256 amount = _infinifiMint(token, epochs);
+        uint256 start = vm.getBlockTimestamp();
+        _execute(token, amount, _infinifiUnwind(token, amount, epochs));
+        assertEq(IERC20(token).allowance(account, INFINIFI_GATEWAY), 0);
+        assertGt(IInfiniFiUnwindingModule(UNWINDING).balanceOf(account, start), 0);
+        vm.startPrank(account);
+        IERC20(token).approve(INFINIFI_GATEWAY, 7);
+        vm.expectRevert(bytes4(keccak256("UserUnwindingInprogress()")));
+        IInfiniFiGateway(INFINIFI_GATEWAY).startUnwinding(7, epochs);
+        IERC20(token).approve(INFINIFI_GATEWAY, 0);
+        vm.expectRevert(bytes4(keccak256("UserUnwindingInprogress()")));
+        IInfiniFiGateway(INFINIFI_GATEWAY).withdraw(start);
+        vm.stopPrank();
+
+        // The duration begins next epoch, with a three-day offset from the Unix epoch.
+        uint256 maturity = ((start - 3 days) / 1 weeks + 1 + epochs) * 1 weeks + 3 days;
+        // One underlying farm rejects stale USDC/USD reports. Keep the fork price and advance only its timestamp.
+        address feed = 0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6;
+        (uint80 round, int256 price,,, uint80 answered) = IPostChainlink(feed).latestRoundData();
+        vm.warp(maturity);
+        vm.mockCall(
+            feed,
+            abi.encodeCall(IPostChainlink.latestRoundData, ()),
+            abi.encode(round, price, maturity, maturity, answered)
+        );
+        uint256 receipts = IInfiniFiUnwindingModule(UNWINDING).balanceOf(account, start);
+        IMerkleAccount.Action[] memory withdraw = new IMerkleAccount.Action[](1);
+        withdraw[0] = _action(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.withdraw, (start)));
+        _runActions(withdraw);
+        assertEq(IInfiniFiUnwindingModule(UNWINDING).balanceOf(account, start), 0);
+        assertEq(IERC20(INFINIFI_IUSD).balanceOf(account), receipts);
+        uint256 assets = IInfiniFiRedeemController(REDEMPTION).receiptToAsset(receipts);
+        _runActions(_infinifiRedeem(receipts, assets));
+        assertEq(IERC20(INFINIFI_IUSD).balanceOf(account), 0);
+        assertEq(IERC20(USDC).balanceOf(account), assets);
+        assertApproxEqAbs(fundingAmount, assets, 1);
+    }
+
+    function _infinifiUnwind(address token, uint256 amount, uint32 epochs)
+        internal
+        pure
+        returns (IMerkleAccount.Action[] memory posts)
+    {
+        posts = new IMerkleAccount.Action[](2);
+        posts[0] = _action(token, abi.encodeCall(IERC20.approve, (INFINIFI_GATEWAY, amount)));
+        posts[1] = _action(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.startUnwinding, (amount, epochs)));
+    }
+
+    function _infinifiRedeem(uint256 amount, uint256 minimum)
+        internal
+        view
+        returns (IMerkleAccount.Action[] memory posts)
+    {
+        posts = new IMerkleAccount.Action[](2);
+        posts[0] = _action(INFINIFI_IUSD, abi.encodeCall(IERC20.approve, (INFINIFI_GATEWAY, amount)));
+        posts[1] = _action(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.redeem, (account, amount, minimum)));
+    }
+
+    function _infinifiFundAndClaim(address manager, uint256 assets) internal {
+        deal(USDC, address(this), assets);
+        IERC20(USDC).transfer(REDEMPTION, assets);
+        vm.prank(manager);
+        IInfiniFiFunding(REDEMPTION).deposit();
+        assertEq(IInfiniFiRedeemController(REDEMPTION).userPendingClaims(account), assets);
+        uint256 beforeClaim = IERC20(USDC).balanceOf(account);
+        IMerkleAccount.Action[] memory claim = new IMerkleAccount.Action[](1);
+        claim[0] = _action(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.claimRedemption, ()));
+        _runActions(claim);
+        assertEq(IInfiniFiRedeemController(REDEMPTION).userPendingClaims(account), 0);
+        assertEq(IERC20(USDC).balanceOf(account), beforeClaim + assets);
     }
 
     function _midas(address token, address redemptionVault, address outputToken) internal {
@@ -768,15 +980,18 @@ contract RecipeRedemptionsMainnetTest is Test {
     }
 
     function _configure(address token, uint256 amount) internal {
-        address reviewedOracle = address(new PostActionMainnetPrice());
+        _configureLane(token, address(new PostActionMainnetPrice()));
+        deal(USDC, account, 1);
+        _seed(token, lane, amount);
+        _seed(token, account, 7);
+    }
+
+    function _configureLane(address token, address reviewedOracle) internal {
         OracleRegistry(registry).setOracle(lane, token, reviewedOracle);
         vm.startPrank(account);
         LiquidLaneConnector(lane).addTokenToRedeem(token, reviewedOracle);
         LiquidLaneConnector(lane).setMaxAssetsPerDuration(token, type(uint256).max, 1 days);
         vm.stopPrank();
-        deal(USDC, account, 1);
-        _seed(token, lane, amount);
-        _seed(token, account, 7);
     }
 
     function _seed(address token, address holder, uint256 amount) internal {
@@ -824,6 +1039,14 @@ contract RecipeRedemptionsMainnetTest is Test {
                 })
             )
         );
+        bytes32[] memory leaves = _authorize(actions, posts);
+        _setRecipe(token, amount, actions, leaves);
+    }
+
+    function _authorize(IMerkleAccount.Action[] memory actions, IMerkleAccount.Action[] memory posts)
+        internal
+        returns (bytes32[] memory leaves)
+    {
         uint256 count = actions.length + posts.length;
         uint256 width = 1;
         uint256 depth;
@@ -832,7 +1055,7 @@ contract RecipeRedemptionsMainnetTest is Test {
             ++depth;
         }
         bytes32[] memory tree = new bytes32[](2 * width);
-        bytes32[] memory leaves = new bytes32[](posts.length);
+        leaves = new bytes32[](posts.length);
 
         for (uint256 i; i < count; ++i) {
             bytes32 leaf = _leaf(i < actions.length ? actions[i] : posts[i - actions.length]);
@@ -857,7 +1080,17 @@ contract RecipeRedemptionsMainnetTest is Test {
         }
         RootRegistry(roots).setRoot(account, tree[1]);
         MerkleAccount(payable(account)).acceptRoot(tree[1]);
-        _setRecipe(token, amount, actions, leaves);
+    }
+
+    function _runActions(IMerkleAccount.Action[] memory actions) internal {
+        bytes32[] memory leaves = _authorize(new IMerkleAccount.Action[](0), actions);
+        ExecutingRecipe.Builder memory builder = ExecutingRecipe.start(2);
+        builder.manage(builder.literal(1), leaves);
+        ExecutingRecipe.Recipe memory recipe = builder.finish();
+        RecipeExecutor(executor).setRecipe(recipe.queries, recipe.steps);
+        bytes[] memory runtime = new bytes[](1);
+        runtime[0] = abi.encode(actions);
+        RecipeExecutor(executor).execute(recipe.queries, recipe.steps, new uint256[](0), runtime);
     }
 
     function _setRecipe(address token, uint256 amount, IMerkleAccount.Action[] memory actions, bytes32[] memory leaves)
@@ -1042,4 +1275,16 @@ interface ISpikoPostAuthority {
 
 interface ISpikoPostAdmin {
     function registerOutput(address input, address output, bool enable) external;
+}
+
+interface IInfiniFiRestriction {
+    function restrictTransferUntilNextEpoch(address user) external;
+}
+
+interface IInfiniFiFunding {
+    function core() external view returns (address);
+    function beforeRedeemHook() external view returns (address);
+    function liquidity() external view returns (uint256);
+    function pause() external;
+    function deposit() external;
 }
