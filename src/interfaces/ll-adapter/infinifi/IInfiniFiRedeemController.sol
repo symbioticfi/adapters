@@ -9,16 +9,6 @@ interface IInfiniFiRedeemController {
     /* FUNCTIONS */
 
     /**
-     * @notice Returns the redemption asset.
-     */
-    function assetToken() external view returns (address);
-
-    /**
-     * @notice Returns the receipt token accepted for redemption.
-     */
-    function receiptToken() external view returns (address);
-
-    /**
      * @notice Returns the redemption value of a raw receipt amount in raw asset units, before liquidity limits.
      */
     function receiptToAsset(uint256 amount) external view returns (uint256);

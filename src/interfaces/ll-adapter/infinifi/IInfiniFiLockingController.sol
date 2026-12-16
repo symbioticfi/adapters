@@ -9,11 +9,6 @@ interface IInfiniFiLockingController {
     /* FUNCTIONS */
 
     /**
-     * @notice Returns the receipt token backing the locks.
-     */
-    function receiptToken() external view returns (address);
-
-    /**
      * @notice Returns the share token for the given weekly unwind duration, or zero for a disabled bucket.
      */
     function shareToken(uint32 unwindingEpochs) external view returns (address);

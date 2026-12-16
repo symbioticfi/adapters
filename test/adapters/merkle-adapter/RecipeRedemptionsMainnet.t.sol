@@ -18,13 +18,14 @@ import {IERC7575Share} from "src/interfaces/ll-adapter/IERC7575Share.sol";
 import {IEtherFiLiquidityPool} from "src/interfaces/ll-adapter/etherfi/IEtherFiLiquidityPool.sol";
 import {IFigureYieldVault} from "src/interfaces/ll-adapter/figure/IFigureYieldVault.sol";
 import {IInfiniFiGateway} from "src/interfaces/ll-adapter/infinifi/IInfiniFiGateway.sol";
+import {
+    IInfiniFiLockedOracle,
+    INFINIFI_LOCKING as LOCKING
+} from "src/interfaces/merkle-adapter/connectors/oracles/IInfiniFiLockedOracle.sol";
 import {IInfiniFiLockedPositionToken} from "src/interfaces/ll-adapter/infinifi/IInfiniFiLockedPositionToken.sol";
 import {IInfiniFiLockingController} from "src/interfaces/ll-adapter/infinifi/IInfiniFiLockingController.sol";
 import {
     IInfiniFiOracle,
-    INFINIFI_GATEWAY,
-    INFINIFI_IUSD,
-    INFINIFI_LOCKING as LOCKING,
     INFINIFI_REDEMPTION as REDEMPTION
 } from "src/interfaces/merkle-adapter/connectors/oracles/IInfiniFiOracle.sol";
 import {IInfiniFiRedeemController} from "src/interfaces/ll-adapter/infinifi/IInfiniFiRedeemController.sol";
@@ -93,6 +94,8 @@ contract RecipeRedemptionsMainnetTest is Test {
     uint256 internal _redeem;
     uint256 internal _recipeLength;
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    address internal constant INFINIFI_GATEWAY = 0x3f04b65Ddbd87f9CE0A2e7Eb24d80e7fb87625b5;
+    address internal constant INFINIFI_IUSD = 0x48f9e38f3070AD8945DFEae3FA70987722E3D89c;
     address internal constant UNWINDING = 0x7092A43aE5407666C78dBEA657a1891f42b3dFcc;
     address internal constant SUSN = 0xE24a3DC889621612422A64E6388927901608B91D;
     address internal constant SUSD3 = 0xf689555121e529Ff0463e191F9Bd9d1E496164a7;
@@ -528,14 +531,16 @@ contract RecipeRedemptionsMainnetTest is Test {
         assertEq(IInfiniFiUnwindingModule(UNWINDING).balanceOf(account, block.timestamp), 0);
     }
 
-    function test_Mainnet_iUSDPendingLossBlocksQuoteAndRedeem() public {
+    function test_Mainnet_iUSDPendingLossAllowsQuoteButBlocksRedemption() public {
         uint256 amount = _infinifiMint(INFINIFI_IUSD, 0);
         // Increase outstanding liabilities without adding backing on the fork.
         deal(INFINIFI_IUSD, address(this), 1_000_000 ether, true);
-        vm.expectRevert(IInfiniFiOracle.PendingLossesUnapplied.selector);
-        LiquidLaneConnector(lane).getAmountOut(INFINIFI_IUSD, amount);
+        assertEq(
+            LiquidLaneConnector(lane).getAmountOut(INFINIFI_IUSD, amount),
+            IInfiniFiRedeemController(REDEMPTION).receiptToAsset(amount)
+        );
         IERC20(INFINIFI_IUSD).approve(INFINIFI_GATEWAY, amount);
-        vm.expectRevert(IInfiniFiOracle.PendingLossesUnapplied.selector);
+        vm.expectRevert(IInfiniFiGateway.PendingLossesUnapplied.selector);
         IInfiniFiGateway(INFINIFI_GATEWAY).redeem(address(this), amount, 0);
     }
 
@@ -822,7 +827,7 @@ contract RecipeRedemptionsMainnetTest is Test {
         string memory name = epochs == 0 ? "iUSD_Oracle" : string.concat("liUSD", vm.toString(epochs), "w_Oracle");
         address oracle = deployCode(string.concat(name, ".sol:", name));
         assertEq(IInfiniFiOracle(oracle).TOKEN_TO_REDEEM(), token);
-        assertEq(IInfiniFiOracle(oracle).UNWINDING_EPOCHS(), epochs);
+        if (epochs > 0) assertEq(IInfiniFiLockedOracle(oracle).UNWINDING_EPOCHS(), epochs);
         _configureLane(token, oracle);
 
         // Create the purchased inventory with real issuer calls, leaving seven units in the account as before.

@@ -68,8 +68,8 @@ Each stage runs through RecipeExecutor with approved leaves and fresh proofs.
    On maturity call `withdraw(start)` and measure actual iUSD received.
 4. For iUSD, call `redeem(account, amount, minAssetsOut)` after approval. The minimum applies
    only to the instant USDC payment. Allow zero only when queueing is acceptable. An empty queue
-   can pay in full or in part. A nonempty queue defers the entire payment. Unapplied losses
-   block both withdrawal and redemption.
+   can pay in full or in part. A nonempty queue defers the entire payment. During unapplied
+   losses the connector can still quote a price, but the gateway blocks withdrawal and redemption.
 5. The [redeem controller](https://etherscan.io/address/0xCb1747E89a43DEdcF4A2b831a0D94859EFeC7601#code)
    funds queued iUSD in FIFO order. `userPendingClaims(account)` is funded USDC.
    Use `claimRedemption()` from the same account to collect it. The queue can still contain

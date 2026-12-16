@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
+pragma solidity ^0.8.4;
 
 /**
  * @title IInfiniFiGateway
  * @notice Interface for the infiniFi gateway user entry point.
  */
 interface IInfiniFiGateway {
+    /* ERRORS */
+
+    /**
+     * @notice Raised when the gateway rejects a withdrawal or redemption due to unaccrued losses.
+     */
+    error PendingLossesUnapplied();
+
     /* FUNCTIONS */
 
     /**

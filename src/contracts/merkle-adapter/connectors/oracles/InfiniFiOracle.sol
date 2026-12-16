@@ -4,71 +4,35 @@ pragma solidity ^0.8.28;
 
 import {Oracle} from "./Oracle.sol";
 
-import {IInfiniFiGateway} from "../../../../interfaces/ll-adapter/infinifi/IInfiniFiGateway.sol";
-import {IInfiniFiLockingController} from "../../../../interfaces/ll-adapter/infinifi/IInfiniFiLockingController.sol";
 import {
     IInfiniFiOracle,
-    INFINIFI_GATEWAY,
-    INFINIFI_IUSD,
-    INFINIFI_LOCKING,
-    INFINIFI_REDEMPTION,
-    INFINIFI_USDC
+    INFINIFI_REDEMPTION
 } from "../../../../interfaces/merkle-adapter/connectors/oracles/IInfiniFiOracle.sol";
 import {IInfiniFiRedeemController} from "../../../../interfaces/ll-adapter/infinifi/IInfiniFiRedeemController.sol";
-import {IInfiniFiYieldSharing} from "../../../../interfaces/ll-adapter/infinifi/IInfiniFiYieldSharing.sol";
-
-import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// @title InfiniFiOracle
-/// @notice Quotes one Ethereum iUSD or liUSD token in USDC with 1e18 precision.
+/// @notice Quotes one iUSD in USDC with 1e18 precision.
 contract InfiniFiOracle is Oracle, IInfiniFiOracle {
-    using Math for uint256;
-
     /* IMMUTABLES */
 
     /// @inheritdoc IInfiniFiOracle
     address public immutable TOKEN_TO_REDEEM;
 
-    /// @inheritdoc IInfiniFiOracle
-    uint32 public immutable UNWINDING_EPOCHS;
-
     /* CONSTRUCTOR */
 
-    /// @notice Creates a bounded oracle for plain iUSD (zero epochs) or one locked bucket.
-    constructor(uint256 newMinPrice, uint256 newMaxPrice, address newTokenToRedeem, uint32 newUnwindingEpochs)
-        Oracle(newMinPrice, newMaxPrice)
-    {
-        if (newTokenToRedeem == address(0)) revert InvalidSource();
-        if ((newTokenToRedeem == INFINIFI_IUSD) != (newUnwindingEpochs == 0)) revert InvalidSource();
+    /// @notice Creates the bounded iUSD redemption-price oracle.
+    constructor(uint256 newMinPrice, uint256 newMaxPrice, address newTokenToRedeem) Oracle(newMinPrice, newMaxPrice) {
         TOKEN_TO_REDEEM = newTokenToRedeem;
-        UNWINDING_EPOCHS = newUnwindingEpochs;
     }
 
     /* INTERNAL FUNCTIONS */
 
-    function _getPrice() internal view override returns (uint256) {
-        if (
-            IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("redeemController") != INFINIFI_REDEMPTION
-                || IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("USDC") != INFINIFI_USDC
-                || IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("receiptToken") != INFINIFI_IUSD
-                || IInfiniFiRedeemController(INFINIFI_REDEMPTION).receiptToken() != INFINIFI_IUSD
-                || IInfiniFiRedeemController(INFINIFI_REDEMPTION).assetToken() != INFINIFI_USDC
-        ) revert InvalidSource();
+    function _getPrice() internal view virtual override returns (uint256) {
+        return _usdcPerReceipt() * 1e12;
+    }
 
-        uint256 receipts = 1e18;
-        if (UNWINDING_EPOCHS > 0) {
-            if (
-                IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("lockingController") != INFINIFI_LOCKING
-                    || IInfiniFiLockingController(INFINIFI_LOCKING).receiptToken() != INFINIFI_IUSD
-                    || IInfiniFiLockingController(INFINIFI_LOCKING).shareToken(UNWINDING_EPOCHS) != TOKEN_TO_REDEEM
-            ) revert InvalidSource();
-            receipts = IInfiniFiLockingController(INFINIFI_LOCKING).exchangeRate(UNWINDING_EPOCHS);
-        }
-
-        address yieldSharing = IInfiniFiGateway(INFINIFI_GATEWAY).getAddress("yieldSharing");
-        if (IInfiniFiYieldSharing(yieldSharing).unaccruedYield() < 0) revert PendingLossesUnapplied();
-
-        // The issuer's conversion ratio is raw USDC per 1e18 iUSD. Round only after applying the lock rate.
-        return receipts.mulDiv(IInfiniFiRedeemController(INFINIFI_REDEMPTION).receiptToAsset(1e18), 1e6);
+    /// @dev Raw six-decimal USDC per whole iUSD.
+    function _usdcPerReceipt() internal view returns (uint256) {
+        return IInfiniFiRedeemController(INFINIFI_REDEMPTION).receiptToAsset(1e18);
     }
 }

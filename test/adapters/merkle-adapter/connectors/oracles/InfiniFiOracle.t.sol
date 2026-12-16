@@ -1,44 +1,40 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.12;
 
+import {InfiniFiLockedOracle} from "src/contracts/merkle-adapter/connectors/oracles/InfiniFiLockedOracle.sol";
 import {InfiniFiOracle} from "src/contracts/merkle-adapter/connectors/oracles/InfiniFiOracle.sol";
 
-import {IInfiniFiGateway} from "src/interfaces/ll-adapter/infinifi/IInfiniFiGateway.sol";
+import {INFINIFI_LOCKING as LOCKING} from "src/interfaces/merkle-adapter/connectors/oracles/IInfiniFiLockedOracle.sol";
 import {IInfiniFiLockingController} from "src/interfaces/ll-adapter/infinifi/IInfiniFiLockingController.sol";
-import {
-    IInfiniFiOracle,
-    INFINIFI_GATEWAY,
-    INFINIFI_IUSD,
-    INFINIFI_LOCKING as LOCKING,
-    INFINIFI_REDEMPTION as REDEMPTION,
-    INFINIFI_USDC
-} from "src/interfaces/merkle-adapter/connectors/oracles/IInfiniFiOracle.sol";
+import {INFINIFI_REDEMPTION as REDEMPTION} from "src/interfaces/merkle-adapter/connectors/oracles/IInfiniFiOracle.sol";
 import {IInfiniFiRedeemController} from "src/interfaces/ll-adapter/infinifi/IInfiniFiRedeemController.sol";
-import {IInfiniFiYieldSharing} from "src/interfaces/ll-adapter/infinifi/IInfiniFiYieldSharing.sol";
 import {IOracle} from "src/interfaces/ll-adapter/IOracle.sol";
 
 import {Test} from "forge-std/Test.sol";
 
 contract InfiniFiOracleTest is Test {
-    address internal constant YIELD_SHARING = address(0x300);
-    address internal constant LOCKED = address(0x400);
     address internal _plain;
     address internal _locked;
 
     function setUp() public {
-        _register("USDC", INFINIFI_USDC);
-        _register("receiptToken", INFINIFI_IUSD);
-        _register("lockingController", LOCKING);
-        _register("redeemController", REDEMPTION);
-        _register("yieldSharing", YIELD_SHARING);
-        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.receiptToken, ()), abi.encode(INFINIFI_IUSD));
-        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.assetToken, ()), abi.encode(INFINIFI_USDC));
-        vm.mockCall(LOCKING, abi.encodeCall(IInfiniFiLockingController.receiptToken, ()), abi.encode(INFINIFI_IUSD));
-        vm.mockCall(LOCKING, abi.encodeCall(IInfiniFiLockingController.shareToken, (4)), abi.encode(LOCKED));
-        vm.mockCall(YIELD_SHARING, abi.encodeCall(IInfiniFiYieldSharing.unaccruedYield, ()), abi.encode(int256(0)));
-        _rates(1e6, 1e18);
-        _plain = address(new InfiniFiOracle(1, 2e18, INFINIFI_IUSD, 0));
-        _locked = address(new InfiniFiOracle(1, 2e18, LOCKED, 4));
+        _plain = address(new InfiniFiOracle(1, 2e18, address(0x300)));
+        _locked = address(new InfiniFiLockedOracle(1, 2e18, address(0x400), 4));
+    }
+
+    /// forge-config: default.isolate = true
+    function testPriceUsesOnlyRedemptionRate() public {
+        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.receiptToAsset, (1e18)), abi.encode(990_000));
+        uint256 price = IOracle(_plain).getPrice();
+        vm.snapshotGasLastCall("InfiniFiOracle", "getPrice");
+        assertEq(price, 0.99e18);
+    }
+
+    /// forge-config: default.isolate = true
+    function testLockedPricePreservesFullExchangeRate() public {
+        _rates(1e6, 1_241_718_562_351_085_653);
+        uint256 price = IOracle(_locked).getPrice();
+        vm.snapshotGasLastCall("InfiniFiLockedOracle", "getPrice");
+        assertEq(price, 1_241_718_562_351_085_653);
     }
 
     function testFuzzPricesPreserveSubMicroUsdcPrecision(uint256 assets, uint256 rate) public {
@@ -49,62 +45,21 @@ contract InfiniFiOracleTest is Test {
         assertEq(IOracle(_locked).getPrice(), rate * assets / 1e6);
     }
 
-    function testRejectsWrongTokenKind() public {
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        new InfiniFiOracle(1, 2e18, address(0), 1);
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        new InfiniFiOracle(1, 2e18, INFINIFI_IUSD, 1);
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        new InfiniFiOracle(1, 2e18, LOCKED, 0);
-    }
-
-    function testRejectsChangedReceiptOrPaymentToken() public {
-        _register("receiptToken", address(1));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
+    function testRedemptionFailurePropagatesToBothPrices() public {
+        vm.mockCall(LOCKING, abi.encodeCall(IInfiniFiLockingController.exchangeRate, (4)), abi.encode(1e18));
+        vm.mockCallRevert(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.receiptToAsset, (1e18)), hex"deadbeef");
+        vm.expectRevert(bytes4(0xdeadbeef));
         IOracle(_plain).getPrice();
-        _register("receiptToken", INFINIFI_IUSD);
-        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.assetToken, ()), abi.encode(address(1)));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
+        vm.expectRevert(bytes4(0xdeadbeef));
         IOracle(_locked).getPrice();
-        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.assetToken, ()), abi.encode(INFINIFI_USDC));
-        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.receiptToken, ()), abi.encode(address(1)));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        IOracle(_plain).getPrice();
     }
 
-    function testRejectsGatewayMigration() public {
-        _register("lockingController", address(1));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
+    function testLockingFailureOnlyAffectsLockedPrice() public {
+        vm.mockCall(REDEMPTION, abi.encodeCall(IInfiniFiRedeemController.receiptToAsset, (1e18)), abi.encode(1e6));
+        vm.mockCallRevert(LOCKING, abi.encodeCall(IInfiniFiLockingController.exchangeRate, (4)), hex"deadbeef");
+        vm.expectRevert(bytes4(0xdeadbeef));
         IOracle(_locked).getPrice();
         assertEq(IOracle(_plain).getPrice(), 1e18);
-        _register("USDC", address(1));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        IOracle(_plain).getPrice();
-        _register("USDC", INFINIFI_USDC);
-        _register("redeemController", address(1));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        IOracle(_plain).getPrice();
-    }
-
-    function testRejectsWrongBucketOrBacking() public {
-        vm.mockCall(LOCKING, abi.encodeCall(IInfiniFiLockingController.shareToken, (4)), abi.encode(address(1)));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        IOracle(_locked).getPrice();
-        vm.mockCall(LOCKING, abi.encodeCall(IInfiniFiLockingController.receiptToken, ()), abi.encode(address(1)));
-        vm.expectRevert(IInfiniFiOracle.InvalidSource.selector);
-        IOracle(_locked).getPrice();
-        assertEq(IOracle(_plain).getPrice(), 1e18);
-    }
-
-    function testRejectsPendingLossAndUnavailableAccounting() public {
-        vm.mockCall(YIELD_SHARING, abi.encodeCall(IInfiniFiYieldSharing.unaccruedYield, ()), abi.encode(int256(-1)));
-        vm.expectRevert(IInfiniFiOracle.PendingLossesUnapplied.selector);
-        IOracle(_plain).getPrice();
-        vm.expectRevert(IInfiniFiOracle.PendingLossesUnapplied.selector);
-        IOracle(_locked).getPrice();
-        _register("yieldSharing", address(0));
-        vm.expectRevert();
-        IOracle(_locked).getPrice();
     }
 
     function testRejectsEmptyBucketZeroRedemptionAndExcessiveRate() public {
@@ -114,13 +69,14 @@ contract InfiniFiOracleTest is Test {
         _rates(0, 1e18);
         vm.expectRevert(IOracle.InvalidPrice.selector);
         IOracle(_plain).getPrice();
+        vm.expectRevert(IOracle.InvalidPrice.selector);
+        IOracle(_locked).getPrice();
         _rates(1e6, 2e18 + 1);
         vm.expectRevert(IOracle.InvalidPrice.selector);
         IOracle(_locked).getPrice();
-    }
-
-    function _register(string memory name, address target) internal {
-        vm.mockCall(INFINIFI_GATEWAY, abi.encodeCall(IInfiniFiGateway.getAddress, (name)), abi.encode(target));
+        _rates(2e6 + 1, 1e18);
+        vm.expectRevert(IOracle.InvalidPrice.selector);
+        IOracle(_plain).getPrice();
     }
 
     function _rates(uint256 assets, uint256 rate) internal {

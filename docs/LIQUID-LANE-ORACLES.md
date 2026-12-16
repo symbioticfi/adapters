@@ -24,12 +24,8 @@ Prices represent the source's published mark, not guaranteed liquidation proceed
 
 ## InfiniFi
 
-The seven Ethereum oracles quote USDC per whole 18-decimal token. At [block 26,637,318](https://etherscan.io/block/26637318),
-the [gateway](https://etherscan.io/address/0x3f04b65Ddbd87f9CE0A2e7Eb24d80e7fb87625b5#readProxyContract)
-identified the iUSD receipt, USDC, the [locking controller](https://etherscan.io/address/0x1d95cC100D6Cd9C7BbDbD7Cb328d99b3D6037fF7#code)
-and the [redemption controller](https://etherscan.io/address/0xCb1747E89a43DEdcF4A2b831a0D94859EFeC7601#code).
-The contracts check the configured pair and the active controller bindings on each read.
-Locked quotes also verify `shareToken(epochs)` against the purchased token.
+The seven Ethereum oracles quote USDC per whole token. The reference prices below come from
+[block 26,637,318](https://etherscan.io/block/26637318).
 
 | Asset                                                                              | Oracle            | Reference price (1e18) |
 | ---------------------------------------------------------------------------------- | ----------------- | ---------------------- |
@@ -41,16 +37,15 @@ Locked quotes also verify `shareToken(epochs)` against the purchased token.
 | [liUSD-8w](https://etherscan.io/token/0xf68b95b7e851170c0e5123a3249dd1ca46215085)  | `liUSD8w_Oracle`  | `1260643693918560060`  |
 | [liUSD-13w](https://etherscan.io/token/0xbd3f9814eb946e617f1d774a6762cdbec0bf087a) | `liUSD13w_Oracle` | `1273809178486310001`  |
 
-For iUSD the receipt amount is `1e18`. For liUSD it is `exchangeRate(epochs)`, including
-accrued rewards and losses. The oracle computes `floor(receipts * receiptToAsset(1e18) / 1e6)`.
-The issuer already rounds its conversion ratio to raw USDC per iUSD. Applying that ratio
-to the 18-decimal lock rate avoids rounding each share to six decimals before scaling the trade.
+For iUSD, `InfiniFiOracle` reads `receiptToAsset(1e18)` from the [redemption controller](https://etherscan.io/address/0xCb1747E89a43DEdcF4A2b831a0D94859EFeC7601#code)
+and scales the six-decimal USDC amount by `1e12`.
+For liUSD, `InfiniFiLockedOracle` also reads `exchangeRate(epochs)` from the [locking controller](https://etherscan.io/address/0x1d95cC100D6Cd9C7BbDbD7Cb328d99b3D6037fF7#code).
+It computes `floor(exchangeRate(epochs) * receiptToAsset(1e18) / 1e6)` to preserve the
+lock rate's precision until the final division.
 
-An empty bucket, a zero or out-of-range quote, or a negative `unaccruedYield()` prevents pricing.
-The loss check uses the gateway's current yield-sharing contract and reads the underlying farms.
-At the reference block, cold iUSD and liUSD-4w reads in the recipe tests used about 1.13M and
-1.15M gas respectively. Allow for variation as the farms change. A valid quote does not imply
-transfer eligibility or immediate USDC availability. See [InfiniFi settlement](RECIPE-REDEMPTIONS.md#infinifi-settlement).
+Both quotes use the shared `Oracle` price bounds. The gateway can still reject a redemption
+while losses are pending. See [InfiniFi settlement](RECIPE-REDEMPTIONS.md#infinifi-settlement)
+for transfer restrictions and payout timing.
 
 ## ProETH
 
