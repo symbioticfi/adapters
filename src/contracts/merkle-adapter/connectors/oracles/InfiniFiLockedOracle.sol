@@ -10,13 +10,9 @@ import {
 } from "../../../../interfaces/merkle-adapter/connectors/oracles/IInfiniFiLockedOracle.sol";
 import {IInfiniFiLockingController} from "../../../../interfaces/ll-adapter/infinifi/IInfiniFiLockingController.sol";
 
-import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
-
 /// @title InfiniFiLockedOracle
 /// @notice Quotes one liUSD share in USDC with 1e18 precision.
 contract InfiniFiLockedOracle is InfiniFiOracle, IInfiniFiLockedOracle {
-    using Math for uint256;
-
     /* IMMUTABLES */
 
     /// @inheritdoc IInfiniFiLockedOracle
@@ -34,7 +30,6 @@ contract InfiniFiLockedOracle is InfiniFiOracle, IInfiniFiLockedOracle {
     /* INTERNAL FUNCTIONS */
 
     function _getPrice() internal view override returns (uint256) {
-        return
-            IInfiniFiLockingController(INFINIFI_LOCKING).exchangeRate(UNWINDING_EPOCHS).mulDiv(_usdcPerReceipt(), 1e6);
+        return IInfiniFiLockingController(INFINIFI_LOCKING).exchangeRate(UNWINDING_EPOCHS) * _usdcPerReceipt() / 1e6;
     }
 }
