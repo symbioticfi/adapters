@@ -42,9 +42,8 @@ forge script script/deploy/oracles/DeployTokenOracles.s.sol:DeployTokenOracles \
   --verify
 ```
 
-The mainnet catalogue reuses **40** deployed addresses. The three BTC-denominated
-Midas entries and seven [InfiniFi entries](LIQUID-LANE-ORACLES.md#infinifi) have
-zero deployment addresses. The deployment script does not
+The mainnet catalogue reuses **47** deployed addresses. Only the three BTC-denominated
+Midas entries have zero deployment addresses. The deployment script does not
 register oracles, modify any connector, or update application configuration.
 The resulting address map is written to `deployments/token-oracles-mainnet.json`;
 set `TOKEN_ORACLES_OUTPUT` to choose another file. Set `TOKEN_ORACLES_CONFIG` to
@@ -54,23 +53,27 @@ interrupted broadcasts rather than starting another deployment.
 Run without `--broadcast --verify` to simulate first. A live source that is outside
 the fixed range makes validation fail rather than silently widening the range.
 
-### Simulate the seven InfiniFi oracles
+### InfiniFi deployment
 
-The InfiniFi rows use 25% and 350% of the issuer quotes at Ethereum block
-26,637,318. Select only those rows to leave the BTC entries untouched.
+The [seven InfiniFi oracles](LIQUID-LANE-ORACLES.md#infinifi) use bounds of 25% and
+350% of the issuer quotes at Ethereum block 26,637,318. The
+[deployment receipts](../script/deploy/oracles/infinifi-mainnet-deployment.json)
+record the token bindings and prices checked at block 26,642,976.
+Sourcify matched creation and runtime bytecode for all seven contracts, and
+Etherscan verified each source.
+To check these deployed contracts without creating the BTC oracles, run
 
 ```sh
 mkdir -p cache
 jq '.tokens |= map(select(.id | test("^(iUSD|liUSD-(1|2|4|6|8|13)w)$"))) | select(.tokens | length == 7)' \
   script/deploy/oracles/mainnet.json > cache/infinifi-oracles.json
 TOKEN_ORACLES_CONFIG=cache/infinifi-oracles.json \
-TOKEN_ORACLES_OUTPUT=cache/infinifi-simulation.json \
+TOKEN_ORACLES_OUTPUT=cache/infinifi-addresses.json \
 forge script script/deploy/oracles/DeployTokenOracles.s.sol:DeployTokenOracles \
-  --rpc-url "$ETH_RPC_URL" --fork-block-number 26637318
+  --rpc-url "$ETH_RPC_URL" --fork-block-number 26642976
 ```
 
-Simulation addresses are disposable. Record actual deployments separately, then register
-each oracle for the intended USDC connector and configure the account's token limits.
+Each connector still requires registry approval and account token limits.
 
 ## Validation
 

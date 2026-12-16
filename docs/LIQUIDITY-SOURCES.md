@@ -109,12 +109,13 @@ Borrow health-factor tests remain separate and do not depend on these liquidity 
 These readers support the shortfall-bound overloads. Saved recipes retain their original
 immutable reader addresses until the owner publishes a replacement.
 
-| Reader            | Ethereum mainnet address                                                                                                | Receipt                                                                                                              |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `AaveV3Liquidity` | [`0xc486661e279a1e634578269d888ecdf991c90b09`](https://etherscan.io/address/0xc486661e279a1e634578269d888ecdf991c90b09) | [Deployment transaction](https://etherscan.io/tx/0xd160bfb1eb879a6ab9f3be8a723a271f357b2db225b4491f9f820d6309e85e31) |
-| `AaveV4Liquidity` | [`0x8bb9ae846ad691493ec194c16fd4639f99260d43`](https://etherscan.io/address/0x8bb9ae846ad691493ec194c16fd4639f99260d43) | [Deployment transaction](https://etherscan.io/tx/0x57601ea9925e27abea73b10f5b8a4d6c462d476e99cff81fdbb5afb2d7a1c0d1) |
-| `MorphoLiquidity` | [`0x1b1dfd699248c0429d16abab1924570a1c17bdb2`](https://etherscan.io/address/0x1b1dfd699248c0429d16abab1924570a1c17bdb2) | [Deployment transaction](https://etherscan.io/tx/0x58ee9ad1d01e91adb6c1fc4378e88f2886bd9f7f8584711dc73e5e23bf99524a) |
-| `EulerLiquidity`  | [`0xc1d87ad965e1a14ac60958d1568913100c096e95`](https://etherscan.io/address/0xc1d87ad965e1a14ac60958d1568913100c096e95) | [Deployment transaction](https://etherscan.io/tx/0x541963a575964e7173c8ba7c7effbc384ebbde186985c6f3a1c4bdf21832d1cb) |
+| Reader              | Ethereum mainnet address                                                                                                | Receipt                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `AaveV3Liquidity`   | [`0xc486661e279a1e634578269d888ecdf991c90b09`](https://etherscan.io/address/0xc486661e279a1e634578269d888ecdf991c90b09) | [Deployment transaction](https://etherscan.io/tx/0xd160bfb1eb879a6ab9f3be8a723a271f357b2db225b4491f9f820d6309e85e31) |
+| `AaveV4Liquidity`   | [`0x8bb9ae846ad691493ec194c16fd4639f99260d43`](https://etherscan.io/address/0x8bb9ae846ad691493ec194c16fd4639f99260d43) | [Deployment transaction](https://etherscan.io/tx/0x57601ea9925e27abea73b10f5b8a4d6c462d476e99cff81fdbb5afb2d7a1c0d1) |
+| `MorphoLiquidity`   | [`0x1b1dfd699248c0429d16abab1924570a1c17bdb2`](https://etherscan.io/address/0x1b1dfd699248c0429d16abab1924570a1c17bdb2) | [Deployment transaction](https://etherscan.io/tx/0x58ee9ad1d01e91adb6c1fc4378e88f2886bd9f7f8584711dc73e5e23bf99524a) |
+| `EulerLiquidity`    | [`0xc1d87ad965e1a14ac60958d1568913100c096e95`](https://etherscan.io/address/0xc1d87ad965e1a14ac60958d1568913100c096e95) | [Deployment transaction](https://etherscan.io/tx/0x541963a575964e7173c8ba7c7effbc384ebbde186985c6f3a1c4bdf21832d1cb) |
+| `LidoLendLiquidity` | [`0x128c2c4a8a05e0dfa993204bbae1005baf58b706`](https://etherscan.io/address/0x128c2c4a8a05e0dfa993204bbae1005baf58b706) | [Deployment transaction](https://etherscan.io/tx/0x74093a4e554a432c2ca25b2d1c897a61697fd963aa35b9ffec04428abf1a5dd2) |
 
 Deploy the reader set with
 `script/deploy/merkle/DeployLiquidityReaders.s.sol:DeployLiquidityReaders`.
@@ -122,5 +123,6 @@ The contracts are stateless and need no owner or initialization arguments.
 
 For an existing deployment, use
 `script/deploy/merkle/DeployLidoLendLiquidity.s.sol:DeployLidoLendLiquidity` to deploy
-only the Lido Lend reader. Record the verified address in `deployment.liquidity.lidoLend`
-before compiling recipes that use it. No mainnet address has been recorded yet.
+only the Lido Lend reader. The [mainnet manifest](../script/deploy/merkle/mainnet.json)
+records this reader under `deployment.liquidity.lidoLend`. Sourcify matched its
+creation and runtime bytecode, and Etherscan verified its source.

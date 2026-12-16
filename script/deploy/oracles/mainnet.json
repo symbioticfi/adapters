@@ -568,7 +568,7 @@
             "token": "0x48f9e38f3070ad8945dfeae3fa70987722e3d89c",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0xcb1747e89a43dedcf4a2b831a0d94859efec7601",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0xc36b544baf676dbc7a16015fc964a0075dec9d9a",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -576,7 +576,8 @@
             "minPrice": "250000000000000000",
             "maxPrice": "3500000000000000000",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642970
         },
         {
             "id": "liUSD-1w",
@@ -584,7 +585,7 @@
             "token": "0x12b004719fb632f1e7c010c6f5d6009fb4258442",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0x1d95cc100d6cd9c7bbdbd7cb328d99b3d6037ff7",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0x492d20e2aff111925600c9f5e51a4e133a40a079",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -592,7 +593,8 @@
             "minPrice": "304508469907109810",
             "maxPrice": "4263118578699537340",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642971
         },
         {
             "id": "liUSD-2w",
@@ -600,7 +602,7 @@
             "token": "0xf1839becaf586814d022f16cdb3504ff8d8ff361",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0x1d95cc100d6cd9c7bbdbd7cb328d99b3d6037ff7",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0x1bda2f43592c54e9a2985789dddf22080925e854",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -608,7 +610,8 @@
             "minPrice": "305556480231420083",
             "maxPrice": "4277790723239881172",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642972
         },
         {
             "id": "liUSD-4w",
@@ -616,7 +619,7 @@
             "token": "0x66bcf6151d5558afb47c38b20663589843156078",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0x1d95cc100d6cd9c7bbdbd7cb328d99b3d6037ff7",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0xd9dfb758e1cd7fbb85a794b87e11981b1a478cdd",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -624,7 +627,8 @@
             "minPrice": "310429640587771413",
             "maxPrice": "4346014968228799785",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642973
         },
         {
             "id": "liUSD-6w",
@@ -632,7 +636,7 @@
             "token": "0xb06cc4548febff3d66a680f9c516381c79bc9707",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0x1d95cc100d6cd9c7bbdbd7cb328d99b3d6037ff7",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0xc9aeee060e3ef4145b2363ad0c1bb053f9bb6ec4",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -640,7 +644,8 @@
             "minPrice": "312649939816616607",
             "maxPrice": "4377099157432632508",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642974
         },
         {
             "id": "liUSD-8w",
@@ -648,7 +653,7 @@
             "token": "0xf68b95b7e851170c0e5123a3249dd1ca46215085",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0x1d95cc100d6cd9c7bbdbd7cb328d99b3d6037ff7",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0x13ccd6f277649cb1623210c8e26f6bc2e120b415",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -656,7 +661,8 @@
             "minPrice": "315160923479640015",
             "maxPrice": "4412252928714960210",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642975
         },
         {
             "id": "liUSD-13w",
@@ -664,7 +670,7 @@
             "token": "0xbd3f9814eb946e617f1d774a6762cdbec0bf087a",
             "paymentToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
             "source": "0x1d95cc100d6cd9c7bbdbd7cb328d99b3d6037ff7",
-            "oracle": "0x0000000000000000000000000000000000000000",
+            "oracle": "0xfd74a4ef33fc37db885eb70901d37a2f6862306f",
             "referenceBlock": 26637318,
             "referenceBlockHash": "0x6e4ccf1fc0ed97ce521c9964f451a441baa4d4847168db1e5571b5d3cdb4b8a9",
             "referenceTimestamp": 1797357143,
@@ -672,7 +678,8 @@
             "minPrice": "318452294621577500",
             "maxPrice": "4458332124702085003",
             "minPercent": 25,
-            "maxPercent": 350
+            "maxPercent": 350,
+            "deploymentBlock": 26642976
         }
     ]
 }
