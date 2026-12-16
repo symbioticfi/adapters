@@ -59,3 +59,10 @@ import {flUSD_Oracle} from "../../../src/contracts/merkle-adapter/connectors/ora
 import {USDst_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/USDst_Oracle.sol";
 import {USDtest_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/USDtest_Oracle.sol";
 import {fxLOOP_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/fxLOOP_Oracle.sol";
+import {iUSD_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/iUSD_Oracle.sol";
+import {liUSD1w_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/liUSD1w_Oracle.sol";
+import {liUSD2w_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/liUSD2w_Oracle.sol";
+import {liUSD4w_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/liUSD4w_Oracle.sol";
+import {liUSD6w_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/liUSD6w_Oracle.sol";
+import {liUSD8w_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/liUSD8w_Oracle.sol";
+import {liUSD13w_Oracle} from "../../../src/contracts/merkle-adapter/connectors/oracles/tokens/liUSD13w_Oracle.sol";
