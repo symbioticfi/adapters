@@ -76,7 +76,8 @@ interface IMerkleAccount is IMigratableEntity, IAccessControlEnumerable, IMultic
     /**
      * @notice Parameters for initializing the strategy account.
      * @dev Wrapped as abi.encode(adapter, abi.encode(InitParams)) by the adapter.
-     * The adapter must be registered in MERKLE_ADAPTER_FACTORY.
+     * The adapter must be registered in MERKLE_ADAPTER_FACTORY. A zero adapter creates an account without one,
+     * for a chain without vaults.
      * @param defaultAdminRoleHolder Initial holder of DEFAULT_ADMIN_ROLE.
      */
     struct InitParams {
@@ -164,7 +165,7 @@ interface IMerkleAccount is IMigratableEntity, IAccessControlEnumerable, IMultic
 
     /**
      * @notice Returns the factory that must register the adapter before account initialization.
-     * @return factory Merkle adapter factory address.
+     * @return factory Merkle adapter factory address, or zero on a chain without vaults.
      */
     function MERKLE_ADAPTER_FACTORY() external view returns (address factory);
 
@@ -248,7 +249,7 @@ interface IMerkleAccount is IMigratableEntity, IAccessControlEnumerable, IMultic
 
     /**
      * @notice Returns the adapter bridging vault assets and holding reserves.
-     * @return adapterAddress Adapter paired at initialization.
+     * @return adapterAddress Adapter paired at initialization, or zero for an account without one.
      */
     function adapter() external view returns (address adapterAddress);
 

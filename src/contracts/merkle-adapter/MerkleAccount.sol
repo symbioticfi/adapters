@@ -207,12 +207,15 @@ contract MerkleAccount is
 
     function _initialize(uint64, address, bytes memory data) internal override {
         (adapter, data) = abi.decode(data, (address, bytes));
-        if (!IRegistry(MERKLE_ADAPTER_FACTORY).isEntity(adapter)) revert InvalidAdapter();
 
         InitParams memory params = abi.decode(data, (InitParams));
         if (params.defaultAdminRoleHolder != address(0)) _grantRole(DEFAULT_ADMIN_ROLE, params.defaultAdminRoleHolder);
 
-        IERC20(IERC4626(IMerkleAdapter(adapter).vault()).asset()).forceApprove(adapter, type(uint256).max);
+        // A chain without vaults has no adapters either.
+        if (adapter != address(0)) {
+            if (!IRegistry(MERKLE_ADAPTER_FACTORY).isEntity(adapter)) revert InvalidAdapter();
+            IERC20(IERC4626(IMerkleAdapter(adapter).vault()).asset()).forceApprove(adapter, type(uint256).max);
+        }
     }
 
     /* RECEIVE FUNCTION */
