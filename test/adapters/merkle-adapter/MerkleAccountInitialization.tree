@@ -3,6 +3,9 @@ MerkleAccount initialization
 │   ├── initialize while the factory creates the adapter
 │   ├── create the latest account implementation with the adapter owner and configured role admin
 │   └── approve the adapter for the vault's underlying asset
+├── given an adapter that has its account already
+│   ├── create a subaccount that exchanges funds with that account and cannot pull into the adapter
+│   └── create an account that names the same adapter with a stranger as its owner
 ├── given an unregistered adapter claiming the trusted factory
 │   └── revert InvalidAdapter and leave the account factory unchanged
 ├── given an adapter registered in another factory

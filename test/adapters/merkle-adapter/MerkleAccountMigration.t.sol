@@ -137,6 +137,36 @@ contract MerkleAccountMigrationTest is CapabilityTestBase, CREWorkflowRegistryTe
         assertEq(_countGrants(custody), 3);
     }
 
+    function test_SubaccountExchangesFundsWithTheAccountOfItsAdapter() public {
+        address main = account;
+        address subaccount = _createAccount(adapter.ACCOUNT_FACTORY(), address(adapter), address(this), address(this));
+        assertEq(IMerkleAccount(subaccount).adapter(), address(adapter));
+        assertEq(adapter.account(), main);
+        uint256 total = adapter.totalAssets();
+        deal(_asset, main, 10);
+        _manage(_asset, abi.encodeCall(IERC20.transfer, (subaccount, 10)));
+        assertEq(IERC20(_asset).balanceOf(subaccount), 10);
+        account = subaccount;
+        IMerkleAccount.Action[] memory pull = _publishCall(address(adapter), abi.encodeCall(IMerkleAdapter.pull, (10)));
+        vm.expectRevert(IMerkleAdapter.InvalidCaller.selector);
+        IMerkleAccount(subaccount).manage(pull);
+        _manage(_asset, abi.encodeCall(IERC20.transfer, (main, 10)));
+        assertEq(IERC20(_asset).balanceOf(main), 10);
+        assertEq(adapter.stagedLiquidity(), 0);
+        assertEq(adapter.totalAssets(), total);
+    }
+
+    function test_AccountOfAStrangerNamesTheSameAdapter() public {
+        address stranger = makeAddr("stranger");
+        address factory = adapter.ACCOUNT_FACTORY();
+        vm.prank(stranger);
+        address custody = _createAccount(factory, address(adapter), stranger, stranger);
+        assertTrue(IRegistry(factory).isEntity(custody));
+        assertEq(IMerkleAccount(custody).adapter(), address(adapter));
+        assertEq(Ownable(custody).owner(), stranger);
+        assertEq(adapter.account(), account);
+    }
+
     function test_AccountImplementationAndProxyCannotBeReinitialized() public {
         bytes memory data = abi.encode(
             address(adapter), abi.encode(IMerkleAccount.InitParams({defaultAdminRoleHolder: address(this)}))
