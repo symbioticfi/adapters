@@ -58,6 +58,18 @@ The adapter also creates the latest oracle version.
 On a chain without vaults an account has no adapter: both `MERKLE_ADAPTER_FACTORY` and its adapter are zero, and
 it approves nothing. See [a further chain](../script/deploy/merkle/README.md#a-further-chain).
 
+A strategy can hold positions in more than one account on a chain, for example to use two Aave
+E-Modes at once or to keep the risk of one loan apart. Each further account is a subaccount: another
+`MerkleAccount` from the same factory that names the same adapter, with its own root, roles,
+capabilities and positions. `adapter.account()` remains the paired account. Only that one can call
+`pull`, so a subaccount receives funds from the paired account and returns them there, both through
+approved transfers.
+
+Anyone can create an account that names an adapter. `isEntity(account)` and `account.adapter()` prove
+neither its owner nor that NAV counts it. NAV counts the subaccounts that the workflow's reviewed
+configuration names. Before approving a transfer to one, verify its `owner()`, the holders of its
+roles from its complete `RoleGranted` history, and that a workflow that counts it is accepted.
+
 The account owns its root, roles, capabilities, positions and signatures. Root and
 capability registries are keyed by account address. An account owner may migrate
 through its factory to a whitelisted newer version; compatible migrations preserve
@@ -267,10 +279,10 @@ not stage remaining cash. `requestDeallocate` is an authorized no-op: Core keeps
 and allocation limits; operators decide how much cash to return.
 Once covered, cash can be swept by Core even if the original request was canceled.
 
-The workflow values `adapter.lockedLiquidity()` plus account cash, positions and
-pending claims, minus external liabilities, at one finalized block. Untracked
-adapter cash, including donations and any NAV-cap surplus, is excluded and remains
-inaccessible. Capital moves across the
+The workflow values `adapter.lockedLiquidity()` plus cash, positions and pending
+claims of the account and its subaccounts, minus external liabilities, at one
+finalized block. Untracked adapter cash, including donations and any NAV-cap
+surplus, is excluded and remains inaccessible. Capital moves across the
 vault boundary are recorded by the adapter:
 
 ```text
