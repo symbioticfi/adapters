@@ -22,6 +22,7 @@ mainnet = "${ETH_RPC_URL}"
 hoodi = "${ETH_RPC_URL_HOODI}"
 holesky = "${ETH_RPC_URL_HOLESKY}"
 sepolia = "${ETH_RPC_URL_SEPOLIA}"
+base = "${ETH_RPC_URL_BASE}"
 
 [fmt]
 bracket_spacing = false

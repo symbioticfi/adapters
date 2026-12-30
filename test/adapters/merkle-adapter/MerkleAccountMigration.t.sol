@@ -27,8 +27,11 @@ import {MigratablesFactory} from "@symbioticfi/core/src/contracts/common/Migrata
 
 import {CREWorkflowRegistryTestHelper} from "test/helpers/CREWorkflowRegistry.sol";
 import {Token} from "test/mocks/Token.sol";
+import {createMerkleAccountFactory} from "test/helpers/MerkleAccountFactory.sol";
 import {flatPlan} from "test/helpers/HashPlan.sol";
 import {merkleAdapterInitParams, defaultOracleInitParams} from "test/helpers/MerkleInitialization.sol";
+
+import {Vm} from "forge-std/Vm.sol";
 
 contract UnregisteredMerkleAdapterMock {
     address public immutable FACTORY;
@@ -93,6 +96,45 @@ contract MerkleAccountMigrationTest is CapabilityTestBase, CREWorkflowRegistryTe
                 )
             );
         assertEq(IRegistry(factory).totalEntities(), count);
+    }
+
+    function test_AccountInitializationRejectsAdapterWithoutAdapterFactory() public {
+        address factory = _newFactoryWithoutAdapters();
+        vm.expectRevert(bytes(""));
+        _createAccount(factory, address(adapter), address(this), address(this));
+        assertEq(IRegistry(factory).totalEntities(), 0);
+    }
+
+    function test_AccountWithoutAdapterStartsWithItsOwnerAndRoleAdminOnly() public {
+        (address owner, address admin) = (makeAddr("account owner"), makeAddr("role admin"));
+        vm.recordLogs();
+        address custody = _createAccount(_newFactoryWithoutAdapters(), address(0), owner, admin);
+        _assertLooksNew(custody, owner, admin);
+        assertEq(_countGrants(custody), 1);
+    }
+
+    function test_AccountWithoutAdapterManagesApprovedCalls() public {
+        account = _createAccount(_newFactoryWithoutAdapters(), address(0), address(this), address(this));
+        deal(_asset, account, 10);
+        _manage(_asset, abi.encodeCall(IERC20.transfer, (address(0xBEEF), 10)));
+        assertEq(IERC20(_asset).balanceOf(address(0xBEEF)), 10);
+    }
+
+    /// @dev Anyone can create an account for any owner, with themselves as its role admin at first.
+    function test_RoleFromBeforeTheAdminRoleWasHandedOnShowsInTheLogsOnly() public {
+        (address owner, address admin, address stranger) =
+            (makeAddr("account owner"), makeAddr("role admin"), makeAddr("stranger"));
+        bytes32 leaf = keccak256("a call that is approved later");
+        vm.recordLogs();
+        address custody = _createAccount(_newFactoryWithoutAdapters(), address(0), owner, stranger);
+        vm.startPrank(stranger);
+        IMerkleAccount(custody).grantRole(leaf, stranger);
+        IMerkleAccount(custody).grantRole(bytes32(0), admin);
+        IMerkleAccount(custody).renounceRole(bytes32(0), stranger);
+        vm.stopPrank();
+        _assertLooksNew(custody, owner, admin);
+        assertTrue(IMerkleAccount(custody).hasRole(leaf, stranger));
+        assertEq(_countGrants(custody), 3);
     }
 
     function test_AccountImplementationAndProxyCannotBeReinitialized() public {
@@ -273,6 +315,39 @@ contract MerkleAccountMigrationTest is CapabilityTestBase, CREWorkflowRegistryTe
         vm.snapshotGasLastCall("pull");
         assertEq(IERC20(_asset).balanceOf(address(adapter)), 10);
         assertEq(IERC20(_asset).balanceOf(account), 0);
+    }
+
+    /// @dev What a chain without vaults has.
+    function _newFactoryWithoutAdapters() internal returns (address) {
+        return createMerkleAccountFactory(
+            address(this), address(0), address(roots), IMerkleAccount(account).CAPABILITIES_REGISTRY()
+        );
+    }
+
+    function _createAccount(address factory, address newAdapter, address owner, address admin)
+        internal
+        returns (address)
+    {
+        return IMigratablesFactory(factory)
+            .create(
+                1, owner, abi.encode(newAdapter, abi.encode(IMerkleAccount.InitParams({defaultAdminRoleHolder: admin})))
+            );
+    }
+
+    function _assertLooksNew(address custody, address owner, address admin) internal view {
+        assertEq(IMerkleAccount(custody).adapter(), address(0));
+        assertEq(Ownable(custody).owner(), owner);
+        assertEq(IMerkleAccount(custody).getRoleMemberCount(bytes32(0)), 1);
+        assertTrue(IMerkleAccount(custody).hasRole(bytes32(0), admin));
+        assertEq(IMerkleAccount(custody).root(), bytes32(0));
+        assertEq(IMerkleAccount(custody).getCapabilities().length, 0);
+    }
+
+    function _countGrants(address custody) internal returns (uint256 grants) {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == custody && logs[i].topics[0] == IAccessControl.RoleGranted.selector) ++grants;
+        }
     }
 
     /// @dev The account no longer exposes membership or a selector count; derive both from enumeration.

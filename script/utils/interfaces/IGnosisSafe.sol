@@ -44,6 +44,10 @@ interface IGnosisSafe {
         address refundReceiver,
         bytes memory signatures
     ) external payable returns (bool success);
+    function getModulesPaginated(address start, uint256 pageSize)
+        external
+        view
+        returns (address[] memory array, address next);
     function getOwners() external view returns (address[] memory);
     function getThreshold() external view returns (uint256);
     function isOwner(address owner) external view returns (bool);

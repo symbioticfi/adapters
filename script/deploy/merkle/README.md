@@ -194,3 +194,82 @@ that may execute them. For the RFQ route, grant the RFQ Executor immediate acces
 Zero-delay access is required for atomic RFQ fills. The RecipeExecutor retains its
 MerkleAccount action roles. Changing the keeper to the predicted manager alone does
 not deploy it, grant operator access or configure a service to route through it.
+
+## A further chain
+
+`DeployMerkleFurtherChainScript` deploys what Merkle accounts need on a chain without vaults and Merkle
+adapters. An account there is the same `MerkleAccount` as on Ethereum, with its own root, capabilities, roles
+and connectors. The adapter, its oracle and the NAV stay on Ethereum.
+
+An account there has no adapter: the implementation is built with a zero `MERKLE_ADAPTER_FACTORY`, every `create`
+call has the zero address in the adapter's place, and any other adapter reverts. A later version of the account has
+to be built with a zero factory too.
+
+| Deployed                                                                                                                        | Owner                     |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| RootRegistry, CapabilitiesRegistry, OracleRegistry                                                                              | `MERKLE_REGISTRIES_OWNER` |
+| MerkleAccount factory and Liquid Lane connector factory, each with its implementation                                           | `MERKLE_FACTORIES_OWNER`  |
+| RecipeCapability, RecipeExecutor factory, health factors (Aave, Euler, Morpho Blue), liquidity readers (Aave V3, Morpho, Euler) | None                      |
+
+It creates no account, connector or policy. 3F's policy factory is reused: it has to belong to
+`MERKLE_FACTORIES_OWNER`, with a version 1 that was built for this chain's 3F contracts.
+
+`dependencies(chainId)` has the addresses of each supported chain. Base (8453) is the only one so far. One address
+can be two contracts on two chains: `0xDE293185e96a42F4c7d1C6479407920b19012Ca5` is 3F's RequestFactory on
+Ethereum and an unrelated flash loan contract on Base. Take every address from the protocol's own list for that
+chain.
+
+### Owners
+
+Both owners have to be the Safes that own the same contracts on Ethereum. A Safe that is added on another chain
+starts with the signers and the threshold it was
+[created with](https://help.safe.global/articles/9317165368-deploying-a-multi-chain-safe), whatever they are today.
+Bring it up to date first. The script compares both chains and refuses a Safe whose signers or threshold differ from
+Ethereum's, or that has a module.
+
+### Plan and broadcast on Base
+
+```sh
+export ETH_RPC_URL=...
+export ETH_RPC_URL_BASE=...
+export MERKLE_FACTORIES_OWNER=0x...
+export MERKLE_REGISTRIES_OWNER=0x...
+mkdir -p deployments
+
+# CI leaves test/deploy out. The second suite runs on a copy of the chain.
+forge test --match-path "test/deploy/DeployMerkleFurtherChain*.t.sol"
+
+# Plan only. This writes a provisional manifest; use a different path for the broadcast.
+export MERKLE_MANIFEST=deployments/merkle-base-plan.json
+forge script script/deploy/merkle/DeployMerkleFurtherChain.s.sol:DeployMerkleFurtherChainScript \
+  --rpc-url base --account base-deployer
+
+export MERKLE_MANIFEST=deployments/merkle-base.json
+forge script script/deploy/merkle/DeployMerkleFurtherChain.s.sol:DeployMerkleFurtherChainScript \
+  --rpc-url base --account base-deployer --broadcast --slow
+```
+
+These are 19 transactions. Foundry writes the manifest before it sends the first of them, so it is a record only
+once every receipt is there. Git ignores its folder: keep the file until step 6 below. Finish an interrupted
+broadcast with the same command and `--resume` in place of `--broadcast`. If Foundry can't tell whether the last
+transaction was sent, compare the deployer's nonce with the receipts before you retry it. Never start again, be it
+with another manifest path, without the manifest or with `--start-fresh`: that deploys a second set.
+
+### From the contracts to the first call
+
+1. Check that all 19 receipts succeeded and that both factories and the three registries have the owners above, and
+   verify the source. The runtime code is Ethereum's apart from the addresses built into it, with two exceptions: the
+   MerkleAccount there can't do without an adapter, and the Liquid Lane connector factory there is an older build.
+   The liquidity readers equal the ones in [LIQUIDITY-SOURCES.md](../../../docs/LIQUIDITY-SOURCES.md), `mainnet.json`
+   still has older ones.
+2. Deploy the NAV's read contracts with `lens/script/DeployCollectors.s.sol` in `merkle-adapter-nav`.
+3. Create the account with `create(1, owner, abi.encode(address(0), abi.encode(admin)))` on the account factory.
+   Anyone can create accounts, also with your owner, and the address depends on how many there are: take it from
+   `AddEntity` in the receipt of your own transaction.
+4. Before anything is published for the account, read back that the factory knows it (`isEntity`), its `owner()`,
+   that `admin` is its only `DEFAULT_ADMIN_ROLE` holder, and that it has no root and no capability. Its logs must
+   hold a single `RoleGranted`, the one for `admin`: whoever creates an account as its admin can give themselves a
+   leaf role in advance and then hand the admin role on, and only the logs show that.
+5. `MERKLE_REGISTRIES_OWNER` publishes the first root, the account's owner accepts it, and its admin grants the
+   leaf roles. Start with a call that moves nothing, such as an allowance of 0.
+6. Commit the manifest as `base.json` next to [mainnet.json](mainnet.json).

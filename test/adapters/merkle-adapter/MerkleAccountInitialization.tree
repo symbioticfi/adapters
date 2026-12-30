@@ -5,5 +5,11 @@ MerkleAccount initialization
 │   └── approve the adapter for the vault's underlying asset
 ├── given an unregistered adapter claiming the trusted factory
 │   └── revert InvalidAdapter and leave the account factory unchanged
-└── given an adapter registered in another factory
-    └── revert InvalidAdapter and leave the account factory unchanged
+├── given an adapter registered in another factory
+│   └── revert InvalidAdapter and leave the account factory unchanged
+├── given an adapter where there is no adapter factory
+│   └── revert and leave the account factory unchanged
+└── given no adapter, as on a chain without vaults
+    ├── start with the owner, the role admin, no root and no capability
+    ├── execute calls that its root allows
+    └── show a role from before the admin role was handed on in the account's logs only

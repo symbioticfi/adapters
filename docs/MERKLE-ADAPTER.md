@@ -55,6 +55,9 @@ initial default admin into the account. The account requires its adapter to be r
 in the immutable `MERKLE_ADAPTER_FACTORY` before approving the underlying asset.
 The adapter also creates the latest oracle version.
 
+On a chain without vaults an account has no adapter: both `MERKLE_ADAPTER_FACTORY` and its adapter are zero, and
+it approves nothing. See [a further chain](../script/deploy/merkle/README.md#a-further-chain).
+
 The account owns its root, roles, capabilities, positions and signatures. Root and
 capability registries are keyed by account address. An account owner may migrate
 through its factory to a whitelisted newer version; compatible migrations preserve
